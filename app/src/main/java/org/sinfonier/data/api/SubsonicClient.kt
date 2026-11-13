@@ -154,6 +154,31 @@ class SubsonicClient(
         call("updatePlaylist") { p("playlistId", playlistId); songIds.forEach { p("songIdToAdd", it) } }
     }
 
+    // ---------------------------------------------------------------- internet radio
+
+    suspend fun radioStations(): List<RadioStation> =
+        call("getInternetRadioStations").internetRadioStations?.internetRadioStation.orEmpty()
+
+    suspend fun createRadioStation(name: String, streamUrl: String, homePageUrl: String?) {
+        call("createInternetRadioStation") { p("name", name); p("streamUrl", streamUrl); p("homepageUrl", homePageUrl) }
+    }
+
+    suspend fun updateRadioStation(id: String, name: String, streamUrl: String, homePageUrl: String?) {
+        call("updateInternetRadioStation") {
+            p("id", id); p("name", name); p("streamUrl", streamUrl); p("homepageUrl", homePageUrl)
+        }
+    }
+
+    suspend fun deleteRadioStation(id: String) {
+        call("deleteInternetRadioStation") { p("id", id) }
+    }
+
+    /** Whether the logged in user may manage server-wide things like radio stations. */
+    suspend fun isAdmin(): Boolean {
+        val user = credentials()?.username ?: return false
+        return call("getUser") { p("username", user) }.user?.adminRole == true
+    }
+
     suspend fun search(
         query: String,
         artistCount: Int = 10,

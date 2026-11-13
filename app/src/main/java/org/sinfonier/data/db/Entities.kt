@@ -138,6 +138,33 @@ data class PendingActionEntity(
     }
 }
 
+/**
+ * Internet radio stations. Server stations use the server id; stations created
+ * on the device get a "local-" id until (and unless) they reach the server.
+ */
+@Entity(tableName = "radios")
+data class RadioEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val streamUrl: String,
+    val homePageUrl: String?,
+    /** [SYNCED], [CREATE], [UPDATE] or [DELETE]: what still has to be pushed to the server. */
+    val pending: Int = SYNCED,
+    /** Kept on this device only (the user can't manage server stations, or chose so). */
+    val localOnly: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val isLocal get() = id.startsWith(LOCAL_PREFIX)
+
+    companion object {
+        const val SYNCED = 0
+        const val CREATE = 1
+        const val UPDATE = 2
+        const val DELETE = 3
+        const val LOCAL_PREFIX = "local-"
+    }
+}
+
 // ------------------------------------------------------------------ mapping
 
 private val diacritics = Regex("\\p{Mn}+")
@@ -182,5 +209,7 @@ fun ArtistEntity.toArtist() = Artist(id = id, name = name, coverArt = coverArt, 
 
 fun Playlist.toEntity(offline: Boolean, stamp: Long) =
     PlaylistEntity(id, name, comment, owner, songCount, duration, coverArt, changed, offline, stamp)
+
+fun RadioEntity.toStation() = org.sinfonier.data.api.RadioStation(id, name, streamUrl, homePageUrl)
 
 fun PlaylistEntity.toPlaylist() = Playlist(id, name, comment, owner, songCount, duration, coverArt, changed)

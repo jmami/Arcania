@@ -46,6 +46,7 @@ class SyncManager(
     private val settings: SettingsRepository,
     private val library: LibraryRepository,
     private val downloads: Downloads,
+    private val radios: RadioRepository,
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow(SyncState())
@@ -110,6 +111,7 @@ class SyncManager(
         }
 
         syncPlaylists(stamp)
+        radios.sync()
 
         report(SyncStep.CLEANUP)
         // Only prune when the server actually answered with content.

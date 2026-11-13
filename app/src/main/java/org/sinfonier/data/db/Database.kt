@@ -225,6 +225,16 @@ interface PendingDao {
 }
 
 @Dao
+interface RadioDao {
+    @Query("SELECT * FROM radios WHERE pending != 3 ORDER BY name COLLATE NOCASE") fun visible(): Flow<List<RadioEntity>>
+    @Query("SELECT * FROM radios") suspend fun all(): List<RadioEntity>
+    @Query("SELECT * FROM radios WHERE id = :id") suspend fun get(id: String): RadioEntity?
+    @Upsert suspend fun upsert(item: RadioEntity)
+    @Upsert suspend fun upsertAll(items: List<RadioEntity>)
+    @Query("DELETE FROM radios WHERE id = :id") suspend fun delete(id: String)
+}
+
+@Dao
 interface FolderDao {
     @Upsert suspend fun upsertAll(items: List<FolderEntity>)
     @Query("DELETE FROM folders WHERE id NOT IN (:keep)") suspend fun deleteOthers(keep: List<String>)
@@ -240,13 +250,24 @@ val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     }
 }
 
+/** v3 adds internet radio stations. */
+val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+    override fun migrate(db: androidx.sqlite.SQLiteConnection) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `radios` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `streamUrl` TEXT NOT NULL, " +
+                "`homePageUrl` TEXT, `pending` INTEGER NOT NULL, `localOnly` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))"
+        )
+    }
+}
+
 @Database(
     entities = [
         FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class,
         ArtistFolderEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
-        DownloadEntity::class, PendingActionEntity::class,
+        DownloadEntity::class, PendingActionEntity::class, RadioEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class SinfonierDatabase : RoomDatabase() {
@@ -257,11 +278,12 @@ abstract class SinfonierDatabase : RoomDatabase() {
     abstract fun downloads(): DownloadDao
     abstract fun pending(): PendingDao
     abstract fun folders(): FolderDao
+    abstract fun radios(): RadioDao
 
     companion object {
         fun create(context: Context): SinfonierDatabase =
             Room.databaseBuilder(context, SinfonierDatabase::class.java, "library.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

@@ -18,6 +18,8 @@ data class SavedQueue(
     val repeatMode: Int,
     /** When shuffled: the pre-shuffle order, as positions in [songs]. */
     val original: List<Int>? = null,
+    /** Radio stations in the queue (their entries in [songs] carry a "radio:" id). */
+    val radios: List<org.sinfonier.data.api.RadioStation> = emptyList(),
 )
 
 /** Persists the play queue so it survives the process being killed. */

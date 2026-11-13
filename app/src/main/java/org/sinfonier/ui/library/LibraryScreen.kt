@@ -153,7 +153,7 @@ fun LibraryChip(modifier: Modifier = Modifier) {
 fun LibraryScreen(contentPadding: PaddingValues) {
     val vm = appViewModel { LibraryViewModel(it) }
     var tab by rememberSaveable { mutableStateOf(0) }
-    val tabs = listOf(R.string.tab_albums, R.string.tab_artists, R.string.tab_songs, R.string.tab_favourites)
+    val tabs = listOf(R.string.tab_albums, R.string.tab_artists, R.string.tab_songs, R.string.tab_favourites, R.string.tab_radio)
     val bottom = contentPadding.calculateBottomPadding()
 
     Column(Modifier.fillMaxSize()) {
@@ -184,7 +184,8 @@ fun LibraryScreen(contentPadding: PaddingValues) {
                 0 -> AlbumsTab(vm, bottom)
                 1 -> ArtistsTab(vm, bottom)
                 2 -> SongsTab(vm, bottom)
-                else -> FavouritesTab(vm, bottom)
+                3 -> FavouritesTab(vm, bottom)
+                else -> RadioTab(bottom)
             }
         }
     }

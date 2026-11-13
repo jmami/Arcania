@@ -49,6 +49,8 @@ data class PlayerState(
     val speed: Float = 1f,
 ) {
     val hasMedia get() = current != null
+    /** The current item is a live internet radio stream. */
+    val isRadio get() = current?.isRadio == true
 }
 
 /**
@@ -203,6 +205,22 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         withController {
             if (mediaItemCount == 0) playSongs(songs)
             else addMediaItems(currentMediaItemIndex + 1, songs.map { it.toMediaItem(api) })
+        }
+    }
+
+    /**
+     * Plays [stations] as the queue, starting at [index], so next / previous
+     * switch between stations.
+     */
+    fun playRadio(stations: List<org.sinfonier.data.api.RadioStation>, index: Int, source: String? = null) {
+        if (stations.isEmpty()) return
+        val items = stations.map { it.toMediaItem() }
+        _source.value = source
+        withController {
+            setMediaItems(items, index.coerceIn(0, items.lastIndex), 0)
+            shuffleModeEnabled = false
+            prepare()
+            play()
         }
     }
 

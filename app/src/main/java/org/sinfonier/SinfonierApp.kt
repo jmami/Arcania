@@ -27,6 +27,7 @@ import okhttp3.OkHttpClient
 import org.sinfonier.data.Downloads
 import org.sinfonier.data.LibraryRepository
 import org.sinfonier.data.NetworkMonitor
+import org.sinfonier.data.RadioRepository
 import org.sinfonier.data.SettingsRepository
 import org.sinfonier.data.SyncManager
 import org.sinfonier.data.db.SinfonierDatabase
@@ -101,7 +102,8 @@ class AppContainer(val context: Context) {
     val network = NetworkMonitor(context)
     val library = LibraryRepository(db, api, settings, network, appScope)
     val downloads = Downloads(context, db, appScope)
-    val sync = SyncManager(db, api, settings, library, downloads)
+    val radios = RadioRepository(db, api, settings, network)
+    val sync = SyncManager(db, api, settings, library, downloads, radios)
 
     val player = PlayerConnection(context, appScope)
 
@@ -127,7 +129,7 @@ class AppContainer(val context: Context) {
         }
         // Coming back online: push queued favourites/plays.
         appScope.launch(Dispatchers.IO) {
-            network.online.collect { online -> if (online && settings.current.credentials != null) library.flushPending() }
+            network.online.collect { online -> if (online && settings.current.credentials != null) { library.flushPending(); radios.sync() } }
         }
     }
 

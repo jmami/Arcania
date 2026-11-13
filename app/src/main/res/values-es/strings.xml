@@ -168,4 +168,27 @@
     <string name="cache_size">Tamaño de caché</string>
     <string name="cache_size_desc">Se aplica al reiniciar la app</string>
     <string name="off">No</string>
+    <string name="save">Guardar</string>
+    <string name="edit">Editar</string>
+    <string name="tab_radio">Radio</string>
+    <string name="radio_add">Añadir emisora</string>
+    <string name="radio_edit">Editar emisora</string>
+    <string name="radio_name">Nombre</string>
+    <string name="radio_stream_url">URL del stream</string>
+    <string name="radio_stream_hint">Stream directo, lista .pls / .m3u o HLS (.m3u8)</string>
+    <string name="radio_homepage">Página web (opcional)</string>
+    <string name="radio_empty">Todavía no hay emisoras.\nAñade una o créalas en Navidrome.</string>
+    <string name="radio_hint_admin">Las emisoras se comparten con tu servidor Navidrome.</string>
+    <string name="radio_hint_local">Emisoras del servidor y las tuyas, guardadas en este dispositivo.</string>
+    <string name="radio_saved_server">Se guardará en el servidor y aparecerá en todos tus dispositivos.</string>
+    <string name="radio_saved_local">Solo los administradores de Navidrome pueden añadir emisoras al servidor, así que se guardará en este dispositivo.</string>
+    <string name="radio_on_device">En este dispositivo</string>
+    <string name="radio_pending">Pendiente de sincronizar</string>
+    <string name="radio_open_homepage">Abrir página web</string>
+    <string name="radio_upload">Subir al servidor</string>
+    <string name="radio_admin_only">Solo un administrador puede cambiar las emisoras del servidor</string>
+    <string name="radio_delete_title">¿Eliminar emisora?</string>
+    <string name="radio_delete_server">«%1$s» se eliminará del servidor para todos los usuarios.</string>
+    <string name="radio_delete_local">«%1$s» se eliminará de este dispositivo.</string>
+    <string name="live">En directo</string>
 </resources>

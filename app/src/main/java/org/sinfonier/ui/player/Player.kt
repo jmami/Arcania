@@ -116,6 +116,15 @@ import org.sinfonier.playback.PlayerState
 import org.sinfonier.playback.QueueEntry
 import org.sinfonier.playback.qid
 import org.sinfonier.playback.toSong
+import org.sinfonier.playback.isRadio
+import org.sinfonier.playback.stationName
+import org.sinfonier.ui.library.StationLogo
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.Radio
 import org.sinfonier.ui.common.LocalSongMenu
 import org.sinfonier.ui.common.formatDuration
 import org.sinfonier.ui.common.formatTotal
@@ -177,7 +186,8 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                         .alpha(1f - (abs(swipe.value) / 600f).coerceIn(0f, 0.7f)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CoverArt(null, Modifier.size(48.dp), url = item.mediaMetadata.artworkUri?.toString(), shape = MaterialTheme.shapes.small)
+                    if (item.isRadio) StationLogo(item.stationName.orEmpty(), playing = false, size = 48.dp)
+                    else CoverArt(null, Modifier.size(48.dp), url = item.mediaMetadata.artworkUri?.toString(), shape = MaterialTheme.shapes.small)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -185,7 +195,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                             style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            item.mediaMetadata.artist?.toString().orEmpty(),
+                            item.mediaMetadata.artist?.toString() ?: if (item.isRadio) stringResource(R.string.live) else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -231,6 +241,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     var showSpeed by rememberSaveable { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
+    val radio = item.isRadio
 
     // Drag-down-to-dismiss
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -292,7 +303,8 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         Text(source!!, style = MaterialTheme.typography.labelLarge, color = onDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
+                if (radio) Spacer(Modifier.size(48.dp))
+                else IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
             }
 
             // ---- artwork or lyrics
@@ -302,7 +314,9 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "art",
                 ) { lyrics ->
-                    if (lyrics) {
+                    if (radio) {
+                        RadioArtwork(item.stationName.orEmpty(), state.isPlaying, dismissModifier)
+                    } else if (lyrics) {
                         LyricsView(song, Modifier.fillMaxSize(), onDark)
                     } else {
                         Artwork(artwork, state.isPlaying, dismissModifier)
@@ -318,12 +332,13 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2500),
                     )
                     Text(
-                        listOfNotNull(song.artist, song.album, song.year?.takeIf { it > 0 }?.toString()).joinToString(" · "),
+                        if (radio) song.artist ?: stringResource(R.string.tab_radio)
+                        else listOfNotNull(song.artist, song.album, song.year?.takeIf { it > 0 }?.toString()).joinToString(" · "),
                         style = MaterialTheme.typography.bodyLarge, color = onDark.copy(alpha = 0.7f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = { app.setStarred(song.id, !starred) }) {
+                if (!radio) IconButton(onClick = { app.setStarred(song.id, !starred) }) {
                     Icon(
                         if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         stringResource(R.string.favourite),
@@ -334,7 +349,8 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
             }
 
             Spacer(Modifier.height(12.dp))
-            SeekBar(state.durationMs, Modifier.padding(horizontal = 28.dp))
+            if (radio) LiveBar(Modifier.padding(horizontal = 28.dp))
+            else SeekBar(state.durationMs, Modifier.padding(horizontal = 28.dp))
 
             // ---- transport
             Row(
@@ -372,12 +388,14 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
-                Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    FormatBadge(song)
-                    Spacer(Modifier.height(6.dp))
-                    SpeedChip(state.speed) { showSpeed = true }
+                if (!radio) {
+                    PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        FormatBadge(song)
+                        Spacer(Modifier.height(6.dp))
+                        SpeedChip(state.speed) { showSpeed = true }
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
@@ -581,6 +599,71 @@ private fun SeekBar(durationMs: Long, modifier: Modifier = Modifier) {
     }
 }
 
+/** Replaces the seek bar for live radio: a pulsing "live" badge and the listening time. */
+@Composable
+private fun LiveBar(modifier: Modifier = Modifier) {
+    val player = LocalContext.current.container.player
+    val position by remember { player.positionFlow(500) }.collectAsState(player.currentPosition)
+    val pulse = rememberInfiniteTransition(label = "live")
+    val alpha by pulse.animateFloat(1f, 0.3f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
+    Row(modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.clip(CircleShape).background(Color(0xFFE53935).copy(alpha = 0.22f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).alpha(alpha).clip(CircleShape).background(Color(0xFFFF5252)))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.live).uppercase(), style = MaterialTheme.typography.labelMedium, color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(formatDuration(position / 1000), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+    }
+}
+
+/** Big station tile shown instead of album art while a radio plays. */
+@Composable
+private fun RadioArtwork(name: String, playing: Boolean, gestures: Modifier) {
+    val scale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")
+    val player = LocalContext.current.container.player
+    val density = LocalDensity.current
+    var dx by remember { mutableFloatStateOf(0f) }
+    val primary = MaterialTheme.colorScheme.primary
+    val hue = ((name.lowercase().hashCode() and 0x7fffffff) % 360).toFloat()
+    val base = Color.hsl(hue, 0.45f, 0.42f)
+    BoxWithConstraints(Modifier.fillMaxSize().then(gestures), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
+        Box(
+            Modifier
+                .size(side)
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dx; rotationZ = dx / 60f }
+                .shadow(24.dp, MaterialTheme.shapes.extraLarge)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(Brush.linearGradient(listOf(lerp(base, primary, 0.4f), lerp(base, Color.Black, 0.45f))))
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val t = with(density) { 80.dp.toPx() }
+                            if (dx < -t) player.next() else if (dx > t) player.previous()
+                            dx = 0f
+                        },
+                        onDragCancel = { dx = 0f },
+                    ) { _, d -> dx += d }
+                }
+                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { player.togglePlay() }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(side * 0.28f))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    name, style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 // ============================================================================ queue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -752,7 +835,8 @@ private fun QueueRow(
                 }
             } else Spacer(Modifier.width(16.dp))
             Box(contentAlignment = Alignment.Center) {
-                CoverArt(null, Modifier.size(44.dp), url = m.artworkUri?.toString())
+                if (entry.item.isRadio) StationLogo(entry.item.stationName.orEmpty(), playing = false, size = 44.dp)
+                else CoverArt(null, Modifier.size(44.dp), url = m.artworkUri?.toString())
                 if (isCurrent) {
                     Box(Modifier.size(44.dp).clip(MaterialTheme.shapes.small).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                         PlayingIndicator(isPlaying, color = Color.White)
@@ -769,13 +853,13 @@ private fun QueueRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    m.artist?.toString().orEmpty(),
+                    m.artist?.toString() ?: if (entry.item.isRadio) stringResource(R.string.tab_radio) else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
+            if (!entry.item.isRadio) Text(
                 formatDuration((m.durationMs ?: 0L) / 1000),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

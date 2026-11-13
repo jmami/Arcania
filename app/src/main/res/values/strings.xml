@@ -169,4 +169,27 @@
     <string name="cache_size">Cache size</string>
     <string name="cache_size_desc">Applies after restarting the app</string>
     <string name="off">Off</string>
+    <string name="save">Save</string>
+    <string name="edit">Edit</string>
+    <string name="tab_radio">Radio</string>
+    <string name="radio_add">Add station</string>
+    <string name="radio_edit">Edit station</string>
+    <string name="radio_name">Name</string>
+    <string name="radio_stream_url">Stream URL</string>
+    <string name="radio_stream_hint">Direct stream, .pls / .m3u playlist or HLS (.m3u8)</string>
+    <string name="radio_homepage">Homepage (optional)</string>
+    <string name="radio_empty">No radio stations yet.\nAdd one or create them in Navidrome.</string>
+    <string name="radio_hint_admin">Stations are shared with your Navidrome server.</string>
+    <string name="radio_hint_local">Server stations plus your own, kept on this device.</string>
+    <string name="radio_saved_server">It will be saved on the server and show up on all your devices.</string>
+    <string name="radio_saved_local">Only Navidrome administrators can add stations to the server, so it will be kept on this device.</string>
+    <string name="radio_on_device">On this device</string>
+    <string name="radio_pending">Pending sync</string>
+    <string name="radio_open_homepage">Open homepage</string>
+    <string name="radio_upload">Upload to server</string>
+    <string name="radio_admin_only">Only an administrator can change server stations</string>
+    <string name="radio_delete_title">Delete station?</string>
+    <string name="radio_delete_server">\"%1$s\" will be deleted from the server for every user.</string>
+    <string name="radio_delete_local">\"%1$s\" will be deleted from this device.</string>
+    <string name="live">Live</string>
 </resources>

@@ -43,7 +43,23 @@ data class SubsonicResponse(
     val starred2: Starred? = null,
     val lyricsList: LyricsList? = null,
     val lyrics: PlainLyrics? = null,
+    val internetRadioStations: InternetRadioStations? = null,
+    val user: SubsonicUser? = null,
 )
+
+@Serializable
+data class InternetRadioStations(val internetRadioStation: List<RadioStation> = emptyList())
+
+@Serializable
+data class RadioStation(
+    @Serializable(with = FlexibleStringSerializer::class) val id: String,
+    val name: String = "",
+    val streamUrl: String = "",
+    val homePageUrl: String? = null,
+)
+
+@Serializable
+data class SubsonicUser(val username: String? = null, val adminRole: Boolean = false)
 
 @Serializable
 data class SubsonicError(val code: Int = 0, val message: String? = null)

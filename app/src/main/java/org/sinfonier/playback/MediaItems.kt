@@ -87,3 +87,70 @@ fun MediaItem.toSong(): Song {
         starred = e?.getString(EXTRA_STARRED),
     )
 }
+
+// ---------------------------------------------------------------------------- internet radio
+
+const val RADIO_ID_PREFIX = "radio:"
+private const val RADIO_PREFIX = RADIO_ID_PREFIX
+private const val EXTRA_STREAM = "stream"
+private const val EXTRA_STATION = "station"
+private const val EXTRA_HOMEPAGE = "homepage"
+
+val MediaItem.isRadio: Boolean get() = mediaId.startsWith(RADIO_PREFIX)
+val String.isRadioId: Boolean get() = startsWith(RADIO_PREFIX)
+
+/** Name of the station of a radio item (its title may be the song currently on air). */
+val MediaItem.stationName: String? get() = mediaMetadata.extras?.getString(EXTRA_STATION)
+
+/** Stream URL of a radio item, kept in the metadata so it survives crossing the session binder. */
+val MediaItem.radioStreamUrl: String? get() = mediaMetadata.extras?.getString(EXTRA_STREAM)
+
+fun org.sinfonier.data.api.RadioStation.toMediaItem(): MediaItem {
+    val extras = Bundle().apply {
+        putString(EXTRA_STREAM, streamUrl)
+        putString(EXTRA_STATION, name)
+        putString(EXTRA_HOMEPAGE, homePageUrl)
+        putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
+    }
+    val metadata = MediaMetadata.Builder()
+        .setTitle(name)
+        .setStation(name)
+        .setIsPlayable(true)
+        .setIsBrowsable(false)
+        .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+        .setExtras(extras)
+        .build()
+    return MediaItem.Builder()
+        .setMediaId(RADIO_PREFIX + id)
+        .setUri(streamUrl)
+        .setCustomCacheKey(RADIO_PREFIX + id)
+        .setMediaMetadata(metadata)
+        .build()
+}
+
+fun MediaItem.toRadioStation(): org.sinfonier.data.api.RadioStation = org.sinfonier.data.api.RadioStation(
+    id = mediaId.removePrefix(RADIO_PREFIX),
+    name = stationName ?: mediaMetadata.title?.toString().orEmpty(),
+    streamUrl = radioStreamUrl.orEmpty(),
+    homePageUrl = mediaMetadata.extras?.getString(EXTRA_HOMEPAGE),
+)
+
+/**
+ * The same radio item with "what's on air" from the stream's ICY metadata.
+ * "Artist - Title" is split; the station name moves to the subtitle.
+ */
+fun MediaItem.withStreamTitle(streamTitle: String?): MediaItem {
+    val station = stationName ?: return this
+    val text = streamTitle?.trim()?.takeIf { it.isNotEmpty() && it != "-" }
+    val parts = text?.split(" - ", limit = 2)
+    val (artist, title) = when {
+        text == null -> null to station
+        parts!!.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank() -> parts[0].trim() to parts[1].trim()
+        else -> null to text
+    }
+    val subtitle = if (text == null) null else listOfNotNull(artist, station).joinToString(" · ")
+    if (mediaMetadata.title?.toString() == title && mediaMetadata.artist?.toString() == subtitle) return this
+    return buildUpon().setMediaMetadata(
+        mediaMetadata.buildUpon().setTitle(title).setArtist(subtitle).build()
+    ).build()
+}

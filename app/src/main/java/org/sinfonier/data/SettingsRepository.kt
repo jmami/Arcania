@@ -57,6 +57,8 @@ data class AppSettings(
     /** Streaming cache size in MB; applied on the next app start. */
     val cacheSizeMb: Int = 1024,
     val playbackSpeed: Float = 1f,
+    /** Last known admin role of the user (admins can manage server radio stations). */
+    val isAdmin: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -81,6 +83,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
+        val admin = booleanPreferencesKey("is_admin")
     }
 
     private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
@@ -115,6 +118,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
             playbackSpeed = this[Keys.speed] ?: 1f,
+            isAdmin = this[Keys.admin] ?: false,
         )
     }
 
@@ -170,5 +174,6 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
     suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
+    suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
 }

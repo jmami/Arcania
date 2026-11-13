@@ -52,6 +52,8 @@ class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var queueStore: QueueStore
     private var restoring = false
+    /** Set while the current radio item is swapped for one with a new ICY title. */
+    private var icyUpdate = false
 
     // Scrobbling bookkeeping
     private var scrobbleId: String? = null
@@ -71,8 +73,13 @@ class PlaybackService : MediaSessionService() {
             .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(container.http))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val downloads = container.downloads
-        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cacheFactory)) { spec ->
-            val local = spec.key?.let { downloads.localPath(it) }
+        val http = container.http
+        // Internet radio skips the cache (a live stream never ends).
+        val routed = RadioRoutingDataSource.Factory(cacheFactory, OkHttpDataSource.Factory(http))
+        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, routed)) { spec ->
+            val key = spec.key
+            if (key != null && key.isRadioId) return@Factory spec.withUri(resolveRadioPlaylist(http, spec.uri))
+            val local = key?.let { downloads.localPath(it) }
             if (local != null) spec.withUri(android.net.Uri.fromFile(java.io.File(local))) else spec
         }
 
@@ -91,6 +98,19 @@ class PlaybackService : MediaSessionService() {
         player = ShufflingPlayer(exo)
         player.addListener(PlayerListener())
         exo.playbackParameters = PlaybackParameters(container.settings.current.playbackSpeed)
+        exo.addListener(object : Player.Listener {
+            // "What's on air" for internet radio, from the stream's ICY metadata.
+            override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+                val icy = (0 until metadata.length()).map { metadata[it] }
+                    .filterIsInstance<androidx.media3.extractor.metadata.icy.IcyInfo>().lastOrNull() ?: return
+                val index = exo.currentMediaItemIndex
+                val item = exo.currentMediaItem?.takeIf { it.isRadio } ?: return
+                val updated = item.withStreamTitle(icy.title)
+                if (updated === item) return
+                icyUpdate = true
+                try { exo.replaceMediaItem(index, updated) } finally { icyUpdate = false }
+            }
+        })
 
         val activityIntent = PendingIntent.getActivity(
             this, 0,
@@ -138,23 +158,33 @@ class PlaybackService : MediaSessionService() {
         scope.launch {
             val saved = queueStore.load() ?: return@launch
             if (player.mediaItemCount > 0 || saved.songs.isEmpty()) return@launch
-            val api = container.api
-            val items = saved.songs.map { it.toMediaItem(api) }
+            val items = saved.toMediaItems()
             restoring = true
             exo.repeatMode = saved.repeatMode
             exo.setMediaItems(items, saved.index.coerceIn(0, items.lastIndex), saved.positionMs)
             if (saved.shuffle) player.restoreShuffle(saved.original ?: items.indices.toList())
-            exo.prepare()
+            // A live stream would start downloading right away: radio waits for play.
+            if (exo.currentMediaItem?.isRadio != true) exo.prepare()
             restoring = false
+        }
+    }
+
+    /** Rebuilds a saved queue; radio stations are stored next to the songs. */
+    private fun SavedQueue.toMediaItems(): List<MediaItem> {
+        val api = container.api
+        val stations = radios.associateBy { RADIO_ID_PREFIX + it.id }
+        return songs.mapNotNull { song ->
+            if (song.id.isRadioId) stations[song.id]?.toMediaItem() else song.toMediaItem(api)
         }
     }
 
     private fun saveQueue() {
         if (restoring || !::player.isInitialized || player.reordering) return
-        val songs = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
         queueStore.save(
             SavedQueue(
-                songs = songs,
+                songs = items.map { it.toSong() },
+                radios = items.filter { it.isRadio }.map { it.toRadioStation() }.distinctBy { it.id },
                 index = player.currentMediaItemIndex,
                 positionMs = player.currentPosition,
                 shuffle = player.shuffleModeEnabled,
@@ -187,7 +217,7 @@ class PlaybackService : MediaSessionService() {
             withContext(Dispatchers.IO) {
                 for (item in upcoming) {
                     if (!isActive) break
-                    if (container.downloads.localPath(item.mediaId) != null) continue
+                    if (item.isRadio || container.downloads.localPath(item.mediaId) != null) continue
                     val uri = item.localConfiguration?.uri ?: continue
                     val spec = DataSpec.Builder().setUri(uri).setKey(item.mediaId).build()
                     // If the player already has this song open its cache span is locked and
@@ -249,10 +279,22 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun onNewTrack(item: MediaItem?) {
+        applySpeed(item)
+        if (item?.isRadio == true) { scrobbleId = null; return }
         scrobbleId = item?.mediaId
         playedMs = 0
         scrobbled = false
         item?.mediaId?.let { id -> scope.launch { container.library.nowPlaying(id) } }
+    }
+
+    /** Live radio always plays at 1×; the saved speed (podcasts…) applies to everything else. */
+    private var radioSpeed = false
+
+    private fun applySpeed(item: MediaItem?) {
+        val radio = item?.isRadio == true
+        if (radio == radioSpeed) return
+        radioSpeed = radio
+        exo.playbackParameters = PlaybackParameters(if (radio) 1f else container.settings.current.playbackSpeed)
     }
 
     // ------------------------------------------------------------------ queue continuation
@@ -268,7 +310,7 @@ class PlaybackService : MediaSessionService() {
         if (!container.settings.current.autoplay) return
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
         if (player.hasNextMediaItem()) return
-        val seed = player.currentMediaItem?.toSong() ?: return
+        val seed = player.currentMediaItem?.takeIf { !it.isRadio }?.toSong() ?: return
         continuing = true
         scope.launch {
             try {
@@ -287,7 +329,8 @@ class PlaybackService : MediaSessionService() {
 
     private inner class PlayerListener : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId) {
+            if (icyUpdate) return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId || mediaItem?.isRadio == true) {
                 onNewTrack(mediaItem)
             }
             saveQueue()
@@ -296,6 +339,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (icyUpdate) return
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
                 maybeContinueQueue()
                 schedulePrefetch()
@@ -310,6 +354,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (radioSpeed) return
             scope.launch { container.settings.setPlaybackSpeed(playbackParameters.speed) }
         }
 
@@ -336,6 +381,10 @@ class PlaybackService : MediaSessionService() {
             val api = container.api
             val resolved = mediaItems.map { item ->
                 val withUri = if (item.localConfiguration != null) item
+                else if (item.isRadio) item.buildUpon()
+                    .setUri(item.radioStreamUrl)
+                    .setCustomCacheKey(item.mediaId)
+                    .build()
                 else item.buildUpon()
                     .setUri(api.streamUrl(item.mediaId))
                     .setCustomCacheKey(item.mediaId)
@@ -352,8 +401,7 @@ class PlaybackService : MediaSessionService() {
             isForPlayback: Boolean,
         ): ListenableFuture<MediaItemsWithStartPosition> {
             val saved = queueStore.loadBlocking()
-            val api = container.api
-            val items = saved?.songs.orEmpty().map { it.toMediaItem(api) }
+            val items = saved?.toMediaItems().orEmpty()
             return Futures.immediateFuture(
                 MediaItemsWithStartPosition(
                     items,

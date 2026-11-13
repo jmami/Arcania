@@ -33,6 +33,9 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - **Credenciales cifradas** con una clave AES-256 del Android Keystore; la contraseña nunca se guarda.
 - Temas: oscuro/claro/sistema, acento de la carátula, Material You o color personalizado, y negro puro (OLED).
 - **Idioma**: español, inglés o el del sistema.
+- **Radios por internet** (Biblioteca → Radio): las emisoras de Navidrome y las tuyas. Muestra la canción que suena
+  (metadatos ICY), admite streams directos, listas .pls/.m3u y HLS, y no pasa por la caché. Los administradores
+  crean, editan y borran emisoras en el servidor (en cola si no hay red); el resto de usuarios las guarda en el dispositivo.
 
 ## Stack
 
