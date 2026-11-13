@@ -44,7 +44,12 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -62,22 +67,16 @@ import org.sinfonier.ui.components.SongRow
 
 data class SearchState(val loading: Boolean = false, val result: SearchResult? = null, val error: String? = null)
 
-@OptIn(FlowPreview::class)
+/** Searches the local database: instant results, also offline. */
+@OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SearchViewModel(private val app: AppContainer) : ViewModel() {
     val query = MutableStateFlow("")
-    private val _state = MutableStateFlow(SearchState())
-    val state: StateFlow<SearchState> = _state
-
-    init {
-        viewModelScope.launch {
-            query.debounce(300).distinctUntilChanged().collectLatest { q ->
-                if (q.isBlank()) { _state.value = SearchState(); return@collectLatest }
-                _state.value = _state.value.copy(loading = true)
-                _state.value = runCatching { app.api.search(q.trim()) }
-                    .fold({ SearchState(result = it) }, { SearchState(error = it.message) })
-            }
+    val state: StateFlow<SearchState> = query.debounce(150).map { it.trim() }.distinctUntilChanged().flatMapLatest { q ->
+        if (q.isEmpty()) flowOf(SearchState())
+        else combine(app.library.searchArtists(q), app.library.searchAlbums(q), app.library.searchSongs(q)) { ar, al, so ->
+            SearchState(result = SearchResult(ar, al, so))
         }
-    }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchState())
 }
 
 @Composable

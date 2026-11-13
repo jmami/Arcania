@@ -60,8 +60,6 @@
     <string name="create">Create</string>
     <string name="cancel">Cancel</string>
 
-    <string name="n_songs">%1$d songs</string>
-    <string name="n_albums">%1$d albums</string>
     <string name="top_songs">Top songs</string>
     <string name="albums">Albums</string>
     <string name="artists">Artists</string>
@@ -106,4 +104,51 @@
     <string name="logout">Log out</string>
     <string name="about">About</string>
     <string name="about_desc">Open source Navidrome / Subsonic player. GPL-3.0.</string>
+
+    <string name="downloads">Downloads</string>
+    <string name="downloading_n">Downloading · %1$d left</string>
+    <string name="download">Download</string>
+    <string name="remove_download">Remove download</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="download_queued">Added to downloads</string>
+    <string name="available_offline">Available offline</string>
+    <string name="offline_mode">Offline mode</string>
+    <string name="offline_mode_desc">Only show and play downloaded music</string>
+    <string name="offline_banner">Offline · showing downloaded music</string>
+    <string name="autoplay">Keep the music going</string>
+    <string name="autoplay_desc">When the queue ends, add similar songs by artist, genre and decade</string>
+    <string name="sync">Synchronization</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_last">Last sync: %1$s</string>
+    <string name="sync_never">Never synced</string>
+    <string name="sync_running">Syncing library…</string>
+    <string name="sync_cleanup">Cleaning up</string>
+    <string name="sync_error">Sync failed: %1$s</string>
+    <string name="sync_first">Syncing your library for the first time…</string>
+    <string name="downloads_used">%1$s used · Delete all</string>
+    <string name="mix_tracks">Track mix</string>
+    <string name="mix_albums">Album mix</string>
+    <string name="mix_decade">Decade mix</string>
+    <string name="mix_favourites">Favourites mix</string>
+    <string name="mix_tracks_desc">Random songs</string>
+    <string name="mix_albums_desc">Random full albums</string>
+    <string name="mix_favourites_desc">Your starred songs</string>
+    <string name="decade_label">The %1$ds</string>
+    <string name="home_mixes">Mixes</string>
+    <string name="home_recent_songs">Recently added songs</string>
+    <string name="home_random_artists">Random artists</string>
+    <string name="home_rediscover">Rediscover</string>
+    <string name="home_genres">Genres</string>
+    <string name="sort_recent">Recently played</string>
+    <string name="nothing_offline">Nothing downloaded yet. Download songs, albums or playlists to listen offline.</string>
+    <string name="delete_downloads_confirm">Delete all downloads? Offline music will have to be downloaded again.</string>
+    <string name="delete">Delete</string>
+    <plurals name="n_songs">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <plurals name="n_albums">
+        <item quantity="one">%1$d album</item>
+        <item quantity="other">%1$d albums</item>
+    </plurals>
 </resources>

@@ -59,12 +59,32 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Switch
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import org.sinfonier.ui.common.Loadable
+import org.sinfonier.ui.components.GroupDownload
+import org.sinfonier.ui.components.rememberGroupDownload
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -181,33 +201,52 @@ private fun CollectionActions(
 ) {
     val app = LocalContext.current.container
     val queuedMsg = stringResource(R.string.added_to_queue)
+    val downloadMsg = stringResource(R.string.download_queued)
     var addToPlaylist by remember { mutableStateOf(false) }
+    val download = rememberGroupDownload(songs.map { it.id })
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (starred != null && onToggleStar != null) {
-            FilledTonalIconButton(onClick = onToggleStar, modifier = Modifier.size(48.dp)) {
+            FilledTonalIconButton(onClick = onToggleStar, modifier = Modifier.size(44.dp)) {
                 Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
             }
         }
-        FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(48.dp)) {
+        FilledTonalIconButton(
+            onClick = {
+                if (download == GroupDownload.DONE) app.downloads.remove(songs.map { it.id })
+                else { app.downloads.download(songs); app.toast(downloadMsg) }
+            },
+            modifier = Modifier.size(44.dp),
+        ) {
+            Icon(
+                when (download) {
+                    GroupDownload.DONE -> Icons.Rounded.DownloadDone
+                    GroupDownload.DOWNLOADING -> Icons.Rounded.Downloading
+                    else -> Icons.Rounded.Download
+                },
+                stringResource(if (download == GroupDownload.DONE) R.string.remove_download else R.string.download),
+                tint = if (download == GroupDownload.DONE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
+        FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(44.dp)) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist))
         }
         FilledTonalIconButton(
             onClick = { app.player.addToQueue(songs); app.toast(queuedMsg) },
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(44.dp),
         ) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) }
         FilledTonalIconButton(
             onClick = { app.player.playSongs(songs, shuffle = true, source = source) },
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier.size(52.dp),
         ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
         FilledIconButton(
             onClick = { app.player.playSongs(songs, source = source) },
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(60.dp),
             colors = IconButtonDefaults.filledIconButtonColors(),
-        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp)) }
+        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(32.dp)) }
     }
     if (addToPlaylist) AddToPlaylistDialog(songs) { addToPlaylist = false }
 }
@@ -243,9 +282,22 @@ private fun LazyListScope.trackList(songs: List<Song>, source: String, numbered:
 
 // ---------------------------------------------------------------------------- album
 
-class AlbumViewModel(app: AppContainer, private val id: String) : LoadViewModel<AlbumWithSongs>(app) {
-    init { reload() }
-    override suspend fun load() = app.api.album(id)
+/** Local database first; falls back to the server for albums not synced yet. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AlbumViewModel(private val app: AppContainer, private val id: String) : ViewModel() {
+    private val retry = MutableStateFlow(0)
+    val state: StateFlow<Loadable<AlbumWithSongs>> = retry.flatMapLatest {
+        combine(app.library.album(id), app.library.albumSongs(id)) { a, songs ->
+            a?.let {
+                AlbumWithSongs(it.id, it.name, it.artist, it.artistId, it.coverArt, it.songCount, it.duration, it.year, it.genre, it.starred, songs)
+            }
+        }.transformLatest { local ->
+            if (local != null && local.song.isNotEmpty()) emit(Loadable.Ready(local))
+            else emit(runCatching { Loadable.Ready(app.api.album(id)) }.getOrElse { Loadable.Failed(it.message ?: "") })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Loadable.Loading)
+
+    fun reload() { retry.value++ }
 }
 
 @Composable
@@ -256,7 +308,7 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
     val nav = LocalNavActions.current
     val overrides by app.starOverrides.collectAsState()
 
-    LoadableContent(state, onRetry = { vm.reload() }) { album ->
+    LoadableContent(state, onRetry = vm::reload) { album ->
         TintedByArtwork(album.coverArt) {
             val starred = overrides[album.id] ?: (album.starred != null)
             LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
@@ -267,16 +319,12 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
                         subtitle = album.artist,
                         meta = listOfNotNull(
                             album.year?.toString(), album.genre,
-                            stringResource(R.string.n_songs, album.song.size), formatTotal(album.duration),
+                            pluralStringResource(R.plurals.n_songs, album.song.size, album.song.size), formatTotal(album.duration),
                         ).joinToString(" · "),
                         onSubtitleClick = album.artistId?.let { aid -> { nav.openArtist(aid) } },
                     ) {
                         CollectionActions(album.song, album.name, starred) {
-                            app.overrideStar(album.id, !starred)
-                            app.appScope.launch {
-                                runCatching { app.api.setStarred(album.id, !starred, StarKind.ALBUM) }
-                                    .onFailure { app.overrideStar(album.id, starred) }
-                            }
+                            app.setStarred(album.id, !starred, StarKind.ALBUM)
                         }
                     }
                 }
@@ -290,91 +338,93 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
 
 // ---------------------------------------------------------------------------- artist
 
-data class ArtistData(val artist: ArtistWithAlbums, val info: ArtistInfo?, val top: List<Song>)
+class ArtistViewModel(private val app: AppContainer, private val id: String) : ViewModel() {
+    val artist = app.library.artist(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val albums = app.library.artistAlbums(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val top = app.library.artistTopSongs(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _info = MutableStateFlow<ArtistInfo?>(null)
+    val info: StateFlow<ArtistInfo?> = _info
 
-class ArtistViewModel(app: AppContainer, private val id: String) : LoadViewModel<ArtistData>(app) {
-    init { reload() }
-    override suspend fun load(): ArtistData = coroutineScope {
-        val artist = app.api.artist(id)
-        val info = async { app.api.artistInfo(id) }
-        val top = async { app.api.topSongs(artist.name, 10) }
-        ArtistData(artist, info.await(), top.await())
+    init {
+        viewModelScope.launch { if (!app.library.filter.value.offline) _info.value = app.api.artistInfo(id) }
     }
 
-    suspend fun allSongs(): List<Song> = coroutineScope {
-        val data = (state.value as? org.sinfonier.ui.common.Loadable.Ready)?.value ?: return@coroutineScope emptyList()
-        data.artist.album.map { async { runCatching { app.api.album(it.id).song }.getOrDefault(emptyList()) } }
-            .awaitAll().flatten()
-    }
+    suspend fun allSongs(): List<Song> = app.library.artistSongs(id)
 }
 
 @Composable
 fun ArtistScreen(id: String, contentPadding: PaddingValues) {
     val vm = appViewModel(key = "artist_$id") { ArtistViewModel(it, id) }
-    val state by vm.state.collectAsState()
+    val artist by vm.artist.collectAsState()
+    val albumsState by vm.albums.collectAsState()
+    val top by vm.top.collectAsState()
+    val info by vm.info.collectAsState()
     val app = LocalContext.current.container
     val nav = LocalNavActions.current
+    val overrides by app.starOverrides.collectAsState()
 
-    LoadableContent(state, onRetry = { vm.reload() }) { data ->
-        val artist = data.artist
-        TintedByArtwork(artist.coverArt) {
-            LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
-                item {
-                    DetailHeader(
-                        coverArt = artist.coverArt,
-                        title = artist.name,
-                        subtitle = null,
-                        meta = stringResource(R.string.n_albums, artist.album.size),
-                        round = true,
-                        placeholder = Icons.Rounded.Person,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilledTonalIconButton(
-                                onClick = { app.appScope.launch { app.player.playSongs(vm.allSongs(), shuffle = true, source = artist.name) } },
-                                modifier = Modifier.size(56.dp),
-                            ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
-                            FilledIconButton(
-                                onClick = {
-                                    if (data.top.isNotEmpty()) app.player.playSongs(data.top, source = artist.name)
-                                    else app.appScope.launch { app.player.playSongs(vm.allSongs(), source = artist.name) }
-                                },
-                                modifier = Modifier.size(64.dp),
-                            ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp)) }
+    val a = artist ?: run { org.sinfonier.ui.components.CenteredLoading(); return }
+    val albums = albumsState.orEmpty()
+    val starred = overrides[a.id] ?: (a.starred != null)
+    TintedByArtwork(a.coverArt) {
+        LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
+            item {
+                DetailHeader(
+                    coverArt = a.coverArt,
+                    title = a.name,
+                    subtitle = null,
+                    meta = pluralStringResource(R.plurals.n_albums, albums.size, albums.size),
+                    round = true,
+                    placeholder = Icons.Rounded.Person,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FilledTonalIconButton(onClick = { app.setStarred(a.id, !starred, StarKind.ARTIST) }, modifier = Modifier.size(48.dp)) {
+                            Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
                         }
+                        FilledTonalIconButton(
+                            onClick = { app.appScope.launch { app.player.playSongs(vm.allSongs(), shuffle = true, source = a.name) } },
+                            modifier = Modifier.size(56.dp),
+                        ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
+                        FilledIconButton(
+                            onClick = {
+                                if (top.isNotEmpty()) app.player.playSongs(top, source = a.name)
+                                else app.appScope.launch { app.player.playSongs(vm.allSongs(), source = a.name) }
+                            },
+                            modifier = Modifier.size(64.dp),
+                        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp)) }
                     }
                 }
-                if (data.top.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.top_songs)) }
-                    itemsIndexed(data.top.take(5), key = { i, s -> "top_${s.id}_$i" }) { i, song ->
-                        SongRow(song, onClick = { app.player.playSongs(data.top, i, source = artist.name) })
-                    }
+            }
+            if (top.isNotEmpty()) {
+                item { SectionHeader(stringResource(R.string.top_songs)) }
+                itemsIndexed(top.take(5), key = { i, s -> "top_${s.id}_$i" }) { i, song ->
+                    SongRow(song, onClick = { app.player.playSongs(top, i, source = a.name) })
                 }
-                if (artist.album.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.albums)) }
-                    val sorted = artist.album.sortedByDescending { it.year ?: 0 }
-                    sorted.chunked(2).forEachIndexed { row, pair ->
-                        item(key = "albums_$row") {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                pair.forEach { a ->
-                                    Box(Modifier.weight(1f)) {
-                                        AlbumCard(a, onClick = { nav.openAlbum(a.id) }, width = null, subtitle = a.year?.toString())
-                                    }
+            }
+            if (albums.isNotEmpty()) {
+                item { SectionHeader(stringResource(R.string.albums)) }
+                albums.chunked(2).forEachIndexed { row, pair ->
+                    item(key = "albums_$row") {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            pair.forEach { al ->
+                                Box(Modifier.weight(1f)) {
+                                    AlbumCard(al, onClick = { nav.openAlbum(al.id) }, width = null, subtitle = al.year?.toString())
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
-                val bio = data.info?.biography
-                    ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim() }
-                    ?.takeIf { it.isNotBlank() }
-                if (bio != null) {
-                    item { SectionHeader(stringResource(R.string.about_artist)) }
-                    item { Biography(bio) }
-                }
+            }
+            val bio = info?.biography
+                ?.let { HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim() }
+                ?.takeIf { it.isNotBlank() }
+            if (bio != null) {
+                item { SectionHeader(stringResource(R.string.about_artist)) }
+                item { Biography(bio) }
             }
         }
     }
@@ -401,32 +451,61 @@ private fun Biography(text: String) {
 
 // ---------------------------------------------------------------------------- playlist
 
-class PlaylistViewModel(app: AppContainer, private val id: String) : LoadViewModel<PlaylistWithSongs>(app) {
-    init { reload() }
-    override suspend fun load() = app.api.playlist(id)
+class PlaylistViewModel(private val app: AppContainer, private val id: String) : ViewModel() {
+    val playlist = app.library.playlist(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val songs = app.library.playlistSongs(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Keeps every song of the playlist downloaded, now and after future syncs. */
+    fun setOffline(enabled: Boolean, songs: List<Song>) {
+        app.appScope.launch {
+            app.library.setPlaylistOffline(id, enabled)
+            if (enabled) app.downloads.download(songs)
+            else {
+                val keep = app.db.playlists().offline().flatMap { app.library.playlistSongIds(it.id) }.toSet()
+                app.downloads.removeNow(songs.map { it.id }.filter { it !in keep })
+            }
+        }
+    }
 }
 
 @Composable
 fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
     val vm = appViewModel(key = "playlist_$id") { PlaylistViewModel(it, id) }
-    val state by vm.state.collectAsState()
+    val item by vm.playlist.collectAsState()
+    val songsState by vm.songs.collectAsState()
     val app = LocalContext.current.container
 
-    LoadableContent(state, onRetry = { vm.reload() }) { pl ->
-        TintedByArtwork(pl.coverArt) {
-            LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
-                item {
-                    DetailHeader(
-                        coverArt = pl.coverArt,
-                        title = pl.name,
-                        subtitle = pl.comment?.takeIf { it.isNotBlank() } ?: pl.owner,
-                        meta = listOf(stringResource(R.string.n_songs, pl.entry.size), formatTotal(pl.duration)).joinToString(" · "),
-                        placeholder = Icons.Rounded.QueueMusic,
-                    ) { CollectionActions(pl.entry, pl.name) }
+    val pl = item ?: run { org.sinfonier.ui.components.CenteredLoading(); return }
+    val songs = songsState.orEmpty()
+    val playlist = pl.playlist
+    TintedByArtwork(playlist.coverArt) {
+        LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
+            item {
+                DetailHeader(
+                    coverArt = playlist.coverArt,
+                    title = playlist.name,
+                    subtitle = playlist.comment?.takeIf { it.isNotBlank() } ?: playlist.owner,
+                    meta = listOf(pluralStringResource(R.plurals.n_songs, songs.size, songs.size), formatTotal(songs.sumOf { it.duration })).joinToString(" · "),
+                    placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
+                ) {
+                    CollectionActions(songs, playlist.name)
+                    Row(
+                        Modifier
+                            .padding(horizontal = 24.dp, vertical = 8.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .clickable { vm.setOffline(!pl.offline, songs) }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.OfflinePin, null, tint = if (pl.offline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.available_offline), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Switch(checked = pl.offline, onCheckedChange = { vm.setOffline(it, songs) })
+                    }
                 }
-                trackList(pl.entry, pl.name, numbered = false) { i ->
-                    app.player.playSongs(pl.entry, i, source = pl.name)
-                }
+            }
+            trackList(songs, playlist.name, numbered = false) { i ->
+                app.player.playSongs(songs, i, source = playlist.name)
             }
         }
     }
@@ -434,15 +513,11 @@ fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
 
 // ---------------------------------------------------------------------------- playlists list
 
-class PlaylistsViewModel(app: AppContainer) : LoadViewModel<List<org.sinfonier.data.api.Playlist>>(app) {
-    init { reload() }
-    override suspend fun load() = app.api.playlists()
-}
-
 @Composable
 fun PlaylistsScreen(contentPadding: PaddingValues) {
-    val vm = appViewModel { PlaylistsViewModel(it) }
-    val state by vm.state.collectAsState()
+    val app = LocalContext.current.container
+    val playlists by app.library.playlists.collectAsState(null)
+    val sync by app.sync.state.collectAsState()
     val nav = LocalNavActions.current
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -450,38 +525,48 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
             style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 12.dp, bottom = 8.dp),
         )
-        LoadableContent(state, onRetry = { vm.reload() }) { playlists ->
-            if (playlists.isEmpty()) {
-                org.sinfonier.ui.components.MessageBox(stringResource(R.string.empty), Icons.Rounded.QueueMusic)
-            } else {
-                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+        val list = playlists ?: run { org.sinfonier.ui.components.CenteredLoading(); return@Column }
+        if (list.isEmpty()) {
+            if (sync.running) org.sinfonier.ui.components.CenteredLoading()
+            else org.sinfonier.ui.components.MessageBox(stringResource(R.string.empty), Icons.AutoMirrored.Rounded.QueueMusic)
+            return@Column
+        }
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(list.size, key = { list[it].playlist.id }) { i ->
+                val (p, offline) = list[i]
+                Column(
+                    Modifier
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable { nav.openPlaylist(p.id) }
+                        .padding(bottom = 6.dp)
                 ) {
-                    items(playlists.size, key = { playlists[it].id }) { i ->
-                        val p = playlists[i]
-                        Column(
-                            Modifier
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable { nav.openPlaylist(p.id) }
-                                .padding(bottom = 6.dp)
-                        ) {
-                            CoverArt(
-                                p.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 400,
-                                shape = MaterialTheme.shapes.medium, placeholder = Icons.Rounded.QueueMusic,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOf(stringResource(R.string.n_songs, p.songCount), formatTotal(p.duration)).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                    Box {
+                        CoverArt(
+                            p.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 400,
+                            shape = MaterialTheme.shapes.medium, placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
+                        )
+                        if (offline) {
+                            Icon(
+                                Icons.Rounded.OfflinePin, stringResource(R.string.available_offline),
+                                tint = Color.White,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(4.dp).size(18.dp),
                             )
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOf(pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount), formatTotal(p.duration)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
                 }
             }
         }

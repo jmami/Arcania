@@ -24,7 +24,16 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
+import org.sinfonier.data.Downloads
+import org.sinfonier.data.LibraryRepository
+import org.sinfonier.data.NetworkMonitor
 import org.sinfonier.data.SettingsRepository
+import org.sinfonier.data.SyncManager
+import org.sinfonier.data.db.SinfonierDatabase
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.sinfonier.data.api.SubsonicClient
 import org.sinfonier.playback.PlayerConnection
 import java.io.File
@@ -84,7 +93,44 @@ class AppContainer(val context: Context) {
         )
     }
 
+    val db = SinfonierDatabase.create(context)
+    val network = NetworkMonitor(context)
+    val library = LibraryRepository(db, api, settings, network, appScope)
+    val downloads = Downloads(context, db, appScope)
+    val sync = SyncManager(db, api, settings, library, downloads)
+
     val player = PlayerConnection(context, appScope)
+
+    init {
+        // Sync on login and keep a periodic sync scheduled; wipe local data on logout.
+        appScope.launch(Dispatchers.IO) {
+            settings.settings.map { it.credentials }.distinctUntilChanged().collect { creds ->
+                if (creds != null) {
+                    SyncManager.schedule(context)
+                    // Full sync on login, and at start-up if the last one is more than an hour old.
+                    if (System.currentTimeMillis() - settings.current.lastSync > 3600_000L) {
+                        appScope.launch(Dispatchers.IO) { sync.sync() }
+                    }
+                } else {
+                    SyncManager.cancel(context)
+                    withContext(Dispatchers.IO) {
+                        downloads.removeAll()
+                        db.clearAllTables()
+                    }
+                }
+            }
+        }
+        // Coming back online: push queued favourites/plays.
+        appScope.launch(Dispatchers.IO) {
+            network.online.collect { online -> if (online && settings.current.credentials != null) library.flushPending() }
+        }
+    }
+
+    /** Marks a song/album/artist as favourite everywhere (UI, local DB, server). */
+    fun setStarred(id: String, starred: Boolean, kind: org.sinfonier.data.api.StarKind = org.sinfonier.data.api.StarKind.SONG) {
+        overrideStar(id, starred)
+        appScope.launch { library.setStarred(id, starred, kind) }
+    }
 
     /** Local overrides of the "starred" flag so every screen reflects a toggle instantly. */
     private val _starOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())

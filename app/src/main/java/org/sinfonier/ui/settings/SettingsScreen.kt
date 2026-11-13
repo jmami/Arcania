@@ -18,7 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
@@ -66,6 +70,7 @@ fun SettingsScreen(contentPadding: PaddingValues) {
     val settings by app.settings.settings.collectAsState()
     val nav = LocalNavActions.current
     var cacheBytes by remember { mutableLongStateOf(-1L) }
+    var confirmDelete by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { app.mediaCache.cacheSpace } }
 
     Column(
@@ -84,6 +89,56 @@ fun SettingsScreen(contentPadding: PaddingValues) {
             Item(Icons.Rounded.Dns, stringResource(R.string.settings_server), settings.credentials?.baseUrl.orEmpty())
             Item(Icons.Rounded.Person, stringResource(R.string.settings_account), settings.credentials?.username.orEmpty())
             Row(Modifier.padding(start = 56.dp, bottom = 12.dp)) { LibraryChip() }
+        }
+
+        Group {
+            val sync by app.sync.state.collectAsState()
+            val lastSync = settings.lastSync
+            val subtitle = when {
+                sync.running -> stringResource(R.string.sync_running)
+                sync.error != null -> stringResource(R.string.sync_error, sync.error!!)
+                lastSync > 0 -> stringResource(
+                    R.string.sync_last,
+                    android.text.format.DateUtils.getRelativeTimeSpanString(lastSync, System.currentTimeMillis(), 60_000L).toString(),
+                )
+                else -> stringResource(R.string.sync_never)
+            }
+            Item(Icons.Rounded.Sync, stringResource(R.string.sync_now), subtitle) {
+                if (!sync.running) app.appScope.launch(Dispatchers.IO) { app.sync.sync() }
+            }
+            if (sync.running) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
+        }
+
+        Group {
+            SwitchItem(
+                Icons.Rounded.CloudOff, stringResource(R.string.offline_mode), stringResource(R.string.offline_mode_desc),
+                settings.offlineMode,
+            ) { v -> app.appScope.launch { app.settings.setOfflineMode(v) } }
+            val downloadBytes by app.downloads.totalBytes.collectAsState(0L)
+            Item(
+                Icons.Rounded.DownloadDone,
+                stringResource(R.string.downloads),
+                stringResource(R.string.downloads_used, Formatter.formatShortFileSize(context, downloadBytes)),
+            ) { if (downloadBytes > 0) confirmDelete = true }
+            if (confirmDelete) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmDelete = false },
+                    text = { Text(stringResource(R.string.delete_downloads_confirm)) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = {
+                            confirmDelete = false
+                            app.appScope.launch { app.downloads.removeAll() }
+                        }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+                    },
+                )
+            }
+            SwitchItem(
+                Icons.Rounded.AllInclusive, stringResource(R.string.autoplay), stringResource(R.string.autoplay_desc),
+                settings.autoplay,
+            ) { v -> app.appScope.launch { app.settings.setAutoplay(v) } }
         }
 
         Group {
@@ -156,6 +211,26 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 app.appScope.launch { app.settings.logout() }
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchItem(icon: ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked, onChange)
     }
 }
 

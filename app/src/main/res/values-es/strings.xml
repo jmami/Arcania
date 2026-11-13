@@ -59,8 +59,6 @@
     <string name="create">Crear</string>
     <string name="cancel">Cancelar</string>
 
-    <string name="n_songs">%1$d canciones</string>
-    <string name="n_albums">%1$d álbumes</string>
     <string name="top_songs">Canciones populares</string>
     <string name="albums">Álbumes</string>
     <string name="artists">Artistas</string>
@@ -105,4 +103,51 @@
     <string name="logout">Cerrar sesión</string>
     <string name="about">Acerca de</string>
     <string name="about_desc">Reproductor open source para Navidrome / Subsonic. GPL-3.0.</string>
+
+    <string name="downloads">Descargas</string>
+    <string name="downloading_n">Descargando · quedan %1$d</string>
+    <string name="download">Descargar</string>
+    <string name="remove_download">Quitar descarga</string>
+    <string name="downloaded">Descargado</string>
+    <string name="download_queued">Añadido a descargas</string>
+    <string name="available_offline">Disponible sin conexión</string>
+    <string name="offline_mode">Modo sin conexión</string>
+    <string name="offline_mode_desc">Muestra y reproduce solo la música descargada</string>
+    <string name="offline_banner">Sin conexión · mostrando música descargada</string>
+    <string name="autoplay">Continuar reproducción</string>
+    <string name="autoplay_desc">Al terminar la cola, añade canciones similares por artista, género y década</string>
+    <string name="sync">Sincronización</string>
+    <string name="sync_now">Sincronizar ahora</string>
+    <string name="sync_last">Última sincronización: %1$s</string>
+    <string name="sync_never">Nunca sincronizado</string>
+    <string name="sync_running">Sincronizando biblioteca…</string>
+    <string name="sync_cleanup">Limpiando</string>
+    <string name="sync_error">Error de sincronización: %1$s</string>
+    <string name="sync_first">Sincronizando tu biblioteca por primera vez…</string>
+    <string name="downloads_used">%1$s en uso · Borrar todo</string>
+    <string name="mix_tracks">Mix de pistas</string>
+    <string name="mix_albums">Mix de álbumes</string>
+    <string name="mix_decade">Mix de la década</string>
+    <string name="mix_favourites">Mix de favoritos</string>
+    <string name="mix_tracks_desc">Canciones al azar</string>
+    <string name="mix_albums_desc">Álbumes completos al azar</string>
+    <string name="mix_favourites_desc">Tus canciones favoritas</string>
+    <string name="decade_label">Años %1$d</string>
+    <string name="home_mixes">Mixes</string>
+    <string name="home_recent_songs">Canciones añadidas recientemente</string>
+    <string name="home_random_artists">Artistas aleatorios</string>
+    <string name="home_rediscover">Redescubre</string>
+    <string name="home_genres">Géneros</string>
+    <string name="sort_recent">Escuchados recientemente</string>
+    <string name="nothing_offline">Aún no hay nada descargado. Descarga canciones, álbumes o playlists para escucharlas sin conexión.</string>
+    <string name="delete_downloads_confirm">¿Borrar todas las descargas? La música sin conexión tendrá que descargarse de nuevo.</string>
+    <string name="delete">Borrar</string>
+    <plurals name="n_songs">
+        <item quantity="one">%1$d canción</item>
+        <item quantity="other">%1$d canciones</item>
+    </plurals>
+    <plurals name="n_albums">
+        <item quantity="one">%1$d álbum</item>
+        <item quantity="other">%1$d álbumes</item>
+    </plurals>
 </resources>

@@ -66,6 +66,12 @@ class SubsonicClient(
         }.build().toString()
     }
 
+    /** Original file, used for offline downloads. */
+    fun downloadUrl(songId: String): String? {
+        val creds = credentials() ?: return null
+        return base(creds, "download").addQueryParameter("id", songId).build().toString()
+    }
+
     fun coverArtUrl(coverArtId: String?, size: Int = 512): String? {
         if (coverArtId.isNullOrBlank()) return null
         val creds = credentials() ?: return null
@@ -81,11 +87,13 @@ class SubsonicClient(
         method: String,
         creds: ServerCredentials? = credentials(),
         withFolders: Boolean = false,
+        folderOverride: String? = null,
         params: HttpUrl.Builder.() -> Unit = {},
     ): SubsonicResponse = withContext(Dispatchers.IO) {
         creds ?: throw SubsonicException(-1, "Not logged in")
         val url = base(creds, method).apply {
-            if (withFolders) folders().forEach { addQueryParameter("musicFolderId", it) }
+            if (folderOverride != null) addQueryParameter("musicFolderId", folderOverride)
+            else if (withFolders) folders().forEach { addQueryParameter("musicFolderId", it) }
             params()
         }.build()
         val response = http.newCall(Request.Builder().url(url).build()).execute()
@@ -174,8 +182,28 @@ class SubsonicClient(
         call(if (starred) "star" else "unstar") { p(param, id) }
     }
 
-    suspend fun scrobble(id: String, submission: Boolean) {
-        runCatching { call("scrobble") { p("id", id); p("submission", submission) } }
+    // ---- sync helpers: explicit library (music folder) per call
+
+    suspend fun albumPage(folderId: String, offset: Int, size: Int): List<Album> =
+        call("getAlbumList2", folderOverride = folderId) {
+            p("type", AlbumListType.BY_NAME.apiValue); p("size", size); p("offset", offset)
+        }.albumList2?.album.orEmpty()
+
+    suspend fun songPage(folderId: String, offset: Int, size: Int): List<Song> =
+        call("search3", folderOverride = folderId) {
+            p("query", ""); p("artistCount", 0); p("albumCount", 0)
+            p("songCount", size); p("songOffset", offset)
+        }.searchResult3?.song.orEmpty()
+
+    suspend fun artistsIn(folderId: String): List<Artist> =
+        call("getArtists", folderOverride = folderId).artists?.index.orEmpty().flatMap { it.artist }
+
+    suspend fun similarSongs(id: String, count: Int = 30): List<Song> =
+        runCatching { call("getSimilarSongs2") { p("id", id); p("count", count) }.similarSongs2?.song.orEmpty() }
+            .getOrDefault(emptyList())
+
+    suspend fun scrobble(id: String, submission: Boolean, time: Long? = null) {
+        call("scrobble") { p("id", id); p("submission", submission); p("time", time) }
     }
 
     /** OpenSubsonic structured lyrics, falling back to the legacy getLyrics endpoint. */

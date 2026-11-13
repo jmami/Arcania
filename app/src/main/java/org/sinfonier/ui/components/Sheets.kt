@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -148,12 +151,17 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
                 if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 stringResource(if (starred) R.string.unfavourite else R.string.favourite),
             ) {
-                close {
-                    app.overrideStar(song.id, !starred)
-                    app.appScope.launch {
-                        runCatching { app.api.setStarred(song.id, !starred) }
-                            .onFailure { app.overrideStar(song.id, starred) }
-                    }
+                close { app.setStarred(song.id, !starred) }
+            }
+            val downloadState by app.downloads.states.collectAsState()
+            val queuedMsg2 = stringResource(R.string.download_queued)
+            if (downloadState[song.id] != null) {
+                MenuItem(Icons.Rounded.DeleteOutline, stringResource(R.string.remove_download)) {
+                    close { app.downloads.remove(listOf(song.id)) }
+                }
+            } else {
+                MenuItem(Icons.Rounded.Download, stringResource(R.string.download)) {
+                    close { app.downloads.download(listOf(song)); app.toast(queuedMsg2) }
                 }
             }
             song.albumId?.let { id ->
@@ -184,6 +192,7 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
 
     fun finish(target: String) {
         app.toast(addedMsg.replace("%s", target))
+        app.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.sync.refreshPlaylists() }
         onDismiss()
     }
 
@@ -239,7 +248,7 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
                         Column {
                             Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                stringResource(R.string.n_songs, p.songCount),
+                                pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -259,10 +268,9 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
 fun LibraryPickerSheet(onDismiss: () -> Unit) {
     val app = LocalContext.current.container
     val settings by app.settings.settings.collectAsState()
-    var folders by remember { mutableStateOf<List<MusicFolder>?>(null) }
+    val localFolders by app.library.folders.collectAsState(emptyList())
+    val folders = localFolders.map { MusicFolder(it.id, it.name) }
     var selected by remember { mutableStateOf(settings.selectedFolders) }
-
-    LaunchedEffect(Unit) { folders = runCatching { app.api.musicFolders() }.getOrDefault(emptyList()) }
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -284,10 +292,10 @@ fun LibraryPickerSheet(onDismiss: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             FolderRow(stringResource(R.string.libraries_all), selected.isEmpty()) { selected = emptySet() }
-            folders?.forEach { f ->
+            folders.forEach { f ->
                 FolderRow(f.name ?: f.id, f.id in selected) {
                     selected = if (f.id in selected) selected - f.id else selected + f.id
-                    if (folders?.size == selected.size) selected = emptySet()
+                    if (folders.size == selected.size) selected = emptySet()
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {

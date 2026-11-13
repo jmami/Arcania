@@ -316,12 +316,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = {
-                    app.overrideStar(song.id, !starred)
-                    app.appScope.launch {
-                        runCatching { app.api.setStarred(song.id, !starred) }.onFailure { app.overrideStar(song.id, starred) }
-                    }
-                }) {
+                IconButton(onClick = { app.setStarred(song.id, !starred) }) {
                     Icon(
                         if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         stringResource(R.string.favourite),

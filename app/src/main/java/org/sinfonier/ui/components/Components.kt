@@ -28,6 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -179,6 +183,8 @@ fun SongRow(
     val app = LocalContext.current.container
     val playerState by app.player.state.collectAsState()
     val overrides by app.starOverrides.collectAsState()
+    val downloads by app.downloads.states.collectAsState()
+    val download = downloads[song.id]
     val isCurrent = playerState.current?.mediaId == song.id
     val starred = overrides[song.id] ?: song.isStarred
     val menu = LocalSongMenu.current
@@ -221,6 +227,7 @@ fun SongRow(
             )
             val subtitle = listOfNotNull(song.artist, song.album.takeIf { showAlbum }).joinToString(" · ")
             Row(verticalAlignment = Alignment.CenterVertically) {
+                DownloadBadge(download?.state)
                 if (starred) {
                     Icon(Icons.Rounded.Favorite, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
@@ -242,6 +249,38 @@ fun SongRow(
         IconButton(onClick = { menu.open(song) }) {
             Icon(Icons.Rounded.MoreVert, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** Tiny status icon shown next to a song's subtitle. */
+@Composable
+fun DownloadBadge(state: Int?) {
+    val icon = when (state) {
+        org.sinfonier.data.db.DownloadState.DONE -> Icons.Rounded.DownloadDone
+        org.sinfonier.data.db.DownloadState.QUEUED, org.sinfonier.data.db.DownloadState.DOWNLOADING -> Icons.Rounded.Downloading
+        org.sinfonier.data.db.DownloadState.FAILED -> Icons.Rounded.ErrorOutline
+        else -> return
+    }
+    Icon(
+        icon, null, Modifier.size(13.dp),
+        tint = if (state == org.sinfonier.data.db.DownloadState.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+    Spacer(Modifier.width(4.dp))
+}
+
+/** Aggregate download state of a group of songs (album, playlist). */
+enum class GroupDownload { NONE, PARTIAL, DOWNLOADING, DONE }
+
+@Composable
+fun rememberGroupDownload(songIds: List<String>): GroupDownload {
+    val states by LocalContext.current.container.downloads.states.collectAsState()
+    if (songIds.isEmpty()) return GroupDownload.NONE
+    val list = songIds.mapNotNull { states[it] }
+    return when {
+        list.isEmpty() -> GroupDownload.NONE
+        list.any { it.state == org.sinfonier.data.db.DownloadState.QUEUED || it.state == org.sinfonier.data.db.DownloadState.DOWNLOADING } -> GroupDownload.DOWNLOADING
+        list.size == songIds.size && list.all { it.state == org.sinfonier.data.db.DownloadState.DONE } -> GroupDownload.DONE
+        else -> GroupDownload.PARTIAL
     }
 }
 
@@ -303,7 +342,7 @@ fun ArtistRow(artist: Artist, onClick: () -> Unit) {
             Text(artist.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (artist.albumCount > 0) {
                 Text(
-                    stringResource(R.string.n_albums, artist.albumCount),
+                    pluralStringResource(R.plurals.n_albums, artist.albumCount, artist.albumCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

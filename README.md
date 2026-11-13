@@ -5,10 +5,18 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 
 ## Funciones
 
-- **Inicio**: añadidos recientemente, escuchados recientemente, más escuchados, favoritos, descubre y mezclas rápidas.
+- **Inicio** estilo Symfonium: mix de pistas, mix de álbumes, mix de favoritos, mix por década y por género;
+  álbumes y canciones añadidos recientemente, últimos reproducidos, artistas aleatorios, más escuchados y "redescubre".
+- **Base de datos local (Room) sincronizada con el servidor**: al iniciar sesión, cada 6 h y bajo demanda.
+  Toda la navegación y la búsqueda se sirven desde la BD local: instantáneo y con muchas menos peticiones.
+- **Modo sin conexión** (manual o automático sin red): solo muestra y reproduce lo descargado.
+  Favoritos y reproducciones hechos sin conexión se envían al servidor al recuperar la red.
+- **Descargas** de canciones, álbumes y playlists (WorkManager, sobreviven al cierre de la app).
+  Las playlists marcadas como *Disponible sin conexión* descargan solas las canciones nuevas en cada sincronización.
+- **Continuar reproducción**: al acabar la cola añade canciones similares (Last.fm vía Navidrome + artista, género y década).
 - **Biblioteca**: álbumes (con ordenación y scroll infinito), artistas, todas las canciones y favoritos.
 - **Filtro por bibliotecas**: elige una o varias bibliotecas (music folders) de Navidrome y todo se filtra.
-- **Playlists** del servidor, crear playlists y añadir canciones.
+- **Playlists** del servidor importadas a la BD local; crear playlists y añadir canciones.
 - **Búsqueda** de artistas, álbumes y canciones.
 - **Reproducción en segundo plano** con Media3 (notificación, pantalla de bloqueo, auriculares/Bluetooth, foco de audio).
 - Play/pausa, siguiente, anterior, **aleatorio** y **repetición** (todo / una).
@@ -16,13 +24,13 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
   (respetando el orden aleatorio).
 - **Letras** sincronizadas (OpenSubsonic `getLyricsBySongId`) con auto-scroll y toque para saltar; respaldo a letras simples / LRC.
 - Favoritos (estrella) en canciones y álbumes, scrobbling al servidor.
-- Caché de audio (1 GB) y la cola se restaura al volver a abrir la app.
+- Caché de audio en streaming (1 GB) y la cola se restaura al volver a abrir la app.
 - Tema oscuro/claro y **color dinámico** extraído de la carátula actual.
 
 ## Stack
 
 Kotlin · Jetpack Compose (Material 3) · Media3 ExoPlayer + MediaSessionService · OkHttp ·
-kotlinx.serialization · Coil 3 · DataStore · Navigation Compose.
+kotlinx.serialization · Coil 3 · Room · WorkManager · DataStore · Navigation Compose. La UI es 100 % Compose.
 
 ## Compilar
 

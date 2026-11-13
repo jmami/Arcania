@@ -39,6 +39,11 @@ data class AppSettings(
     val maxBitRate: Int = 0,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColor: Boolean = true,
+    /** User forced offline mode: only downloaded content is shown. */
+    val offlineMode: Boolean = false,
+    /** Append similar songs when the queue runs out. */
+    val autoplay: Boolean = true,
+    val lastSync: Long = 0,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -52,6 +57,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val bitrate = intPreferencesKey("max_bitrate")
         val theme = stringPreferencesKey("theme")
         val dynamic = booleanPreferencesKey("dynamic_color")
+        val offline = booleanPreferencesKey("offline_mode")
+        val autoplay = booleanPreferencesKey("autoplay")
+        val lastSync = androidx.datastore.preferences.core.longPreferencesKey("last_sync")
     }
 
     private fun Preferences.toSettings(): AppSettings {
@@ -68,6 +76,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             maxBitRate = this[Keys.bitrate] ?: 0,
             themeMode = this[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
             dynamicColor = this[Keys.dynamic] ?: true,
+            offlineMode = this[Keys.offline] ?: false,
+            autoplay = this[Keys.autoplay] ?: true,
+            lastSync = this[Keys.lastSync] ?: 0,
         )
     }
 
@@ -94,6 +105,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         context.dataStore.edit {
             it.remove(Keys.url); it.remove(Keys.user); it.remove(Keys.token); it.remove(Keys.salt)
             it.remove(Keys.folders)
+            it.remove(Keys.lastSync)
+            it.remove(Keys.offline)
         }
     }
 
@@ -103,4 +116,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setMaxBitRate(value: Int) = context.dataStore.edit { it[Keys.bitrate] = value }
     suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(enabled: Boolean) = context.dataStore.edit { it[Keys.dynamic] = enabled }
+    suspend fun setOfflineMode(enabled: Boolean) = context.dataStore.edit { it[Keys.offline] = enabled }
+    suspend fun setAutoplay(enabled: Boolean) = context.dataStore.edit { it[Keys.autoplay] = enabled }
+    suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
 }

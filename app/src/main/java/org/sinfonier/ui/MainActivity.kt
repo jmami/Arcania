@@ -21,11 +21,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
@@ -187,6 +192,8 @@ private fun MainContent(openPlayerRequest: Int) {
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
                         Column {
+                            val filter by app.library.filter.collectAsState()
+                            AnimatedVisibility(filter.offline) { OfflineBanner() }
                             AnimatedVisibility(
                                 visible = playerState.hasMedia,
                                 enter = slideInVertically { it } + fadeIn(),
@@ -211,6 +218,14 @@ private fun MainContent(openPlayerRequest: Int) {
                     }
                 }
 
+                // Keeps scrolled content from running under the clock and status icons.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.75f))
+                )
+
                 AnimatedVisibility(
                     visible = expanded && playerState.hasMedia,
                     enter = slideInVertically(tween(380)) { it },
@@ -219,6 +234,23 @@ private fun MainContent(openPlayerRequest: Int) {
                     PlayerScreen(playerState, onCollapse = { expanded = false })
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OfflineBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.CloudOff, null, Modifier.padding(end = 10.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.offline_banner), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

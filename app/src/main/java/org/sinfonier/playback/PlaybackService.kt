@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -58,11 +59,17 @@ class PlaybackService : MediaSessionService() {
         val api = container.api
         queueStore = QueueStore(this)
 
-        val upstream = OkHttpDataSource.Factory(container.http)
-        val dataSource = CacheDataSource.Factory()
+        // Remote streams go through the on-disk cache; downloaded songs are
+        // swapped for their local file before anything is opened.
+        val cached = CacheDataSource.Factory()
             .setCache(container.mediaCache)
-            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this, upstream))
+            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(container.http))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val downloads = container.downloads
+        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, cached)) { spec ->
+            val local = spec.key?.let { downloads.localPath(it) }
+            if (local != null) spec.withUri(android.net.Uri.fromFile(java.io.File(local))) else spec
+        }
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
@@ -181,7 +188,7 @@ class PlaybackService : MediaSessionService() {
         val duration = player.duration.takeIf { it > 0 } ?: return
         if (playedMs >= minOf(duration / 2, 4 * 60_000L)) {
             scrobbled = true
-            scope.launch { container.api.scrobble(id, submission = true) }
+            scope.launch { container.library.recordPlay(id) }
         }
     }
 
@@ -189,7 +196,35 @@ class PlaybackService : MediaSessionService() {
         scrobbleId = item?.mediaId
         playedMs = 0
         scrobbled = false
-        item?.mediaId?.let { id -> scope.launch { container.api.scrobble(id, submission = false) } }
+        item?.mediaId?.let { id -> scope.launch { container.library.nowPlaying(id) } }
+    }
+
+    // ------------------------------------------------------------------ queue continuation
+
+    private var continuing = false
+
+    /**
+     * When the last song of the queue starts (and repeat is off), fetch similar
+     * songs and append them so the music never stops.
+     */
+    private fun maybeContinueQueue(player: Player) {
+        if (continuing || restoring) return
+        if (!container.settings.current.autoplay) return
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
+        if (player.hasNextMediaItem()) return
+        val seed = player.currentMediaItem?.toSong() ?: return
+        continuing = true
+        scope.launch {
+            try {
+                val exclude = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                val more = runCatching { container.library.continuation(seed, exclude) }.getOrDefault(emptyList())
+                if (more.isNotEmpty() && !player.hasNextMediaItem()) {
+                    player.addMediaItems(more.map { it.toMediaItem(container.api) })
+                }
+            } finally {
+                continuing = false
+            }
+        }
     }
 
     // ------------------------------------------------------------------ listeners
@@ -204,11 +239,15 @@ class PlaybackService : MediaSessionService() {
                 onNewTrack(mediaItem)
             }
             saveQueue()
+            maybeContinueQueue(player)
         }
 
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
             currentIndex = player.currentMediaItemIndex
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) maybeContinueQueue(player)
         }
+
+        override fun onRepeatModeChanged(repeatMode: Int) = maybeContinueQueue(player)
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (shuffleModeEnabled) reshuffleAroundCurrent()

@@ -39,6 +39,7 @@ data class SubsonicResponse(
     val playlist: PlaylistWithSongs? = null,
     val searchResult3: SearchResult? = null,
     val randomSongs: SongList? = null,
+    val similarSongs2: SongList? = null,
     val starred2: Starred? = null,
     val lyricsList: LyricsList? = null,
     val lyrics: PlainLyrics? = null,
@@ -86,6 +87,9 @@ data class Song(
     val starred: String? = null,
     val playCount: Long? = null,
     val isDir: Boolean = false,
+    val size: Long? = null,
+    val created: String? = null,
+    val played: String? = null,
 ) {
     val isStarred get() = starred != null
 }
@@ -103,6 +107,8 @@ data class Album(
     val genre: String? = null,
     val starred: String? = null,
     val playCount: Long? = null,
+    val created: String? = null,
+    val played: String? = null,
 )
 
 @Serializable
@@ -174,6 +180,7 @@ data class Playlist(
     val songCount: Int = 0,
     val duration: Int = 0,
     val coverArt: String? = null,
+    val changed: String? = null,
 )
 
 @Serializable
