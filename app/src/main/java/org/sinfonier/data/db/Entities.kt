@@ -139,6 +139,13 @@ data class PendingActionEntity(
 }
 
 /**
+ * Songs left out of mixes and of the automatic queue continuation. A table of
+ * its own so library syncs never overwrite the choice; device-only.
+ */
+@Entity(tableName = "mix_exclusions")
+data class MixExclusionEntity(@PrimaryKey val songId: String, val createdAt: Long = System.currentTimeMillis())
+
+/**
  * Internet radio stations. Server stations use the server id; stations created
  * on the device get a "local-" id until (and unless) they reach the server.
  */

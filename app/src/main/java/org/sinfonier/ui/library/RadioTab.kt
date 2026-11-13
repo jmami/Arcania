@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -67,6 +70,73 @@ import org.sinfonier.data.Radio
 import org.sinfonier.playback.RADIO_ID_PREFIX
 import org.sinfonier.ui.components.CenteredLoading
 import org.sinfonier.ui.components.MessageBox
+
+/** Full screen version of the radio list, opened from Home. */
+@Composable
+fun RadioScreen(contentPadding: PaddingValues) {
+    val nav = org.sinfonier.ui.common.LocalNavActions.current
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.statusBarsPadding().padding(start = 4.dp, end = 12.dp, top = 8.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
+            Text(stringResource(R.string.tab_radio), style = MaterialTheme.typography.headlineMedium)
+        }
+        Box(Modifier.weight(1f)) { RadioTab(contentPadding.calculateBottomPadding()) }
+    }
+}
+
+/** Horizontal strip of stations for the Home screen, ending with an "add" tile. */
+@Composable
+fun RadioStrip(onOpenAll: () -> Unit) {
+    val app = LocalContext.current.container
+    val radios by remember { app.radios.stations }.collectAsState(emptyList())
+    val playerState by app.player.state.collectAsState()
+    val label = stringResource(R.string.tab_radio)
+    val playingId = playerState.current?.mediaId?.takeIf { it.startsWith(RADIO_ID_PREFIX) }?.removePrefix(RADIO_ID_PREFIX)
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(radios.size, key = { radios[it].station.id }) { i ->
+            val radio = radios[i]
+            Column(
+                Modifier.width(104.dp).clip(MaterialTheme.shapes.medium)
+                    .clickable { app.player.playRadio(radios.map { it.station }, i, label) },
+            ) {
+                StationLogo(radio.station.name, playing = radio.station.id == playingId, size = 104.dp)
+                Text(
+                    radio.station.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                )
+            }
+        }
+        item(key = "add") {
+            Column(Modifier.width(104.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenAll)) {
+                Box(
+                    Modifier.size(104.dp).clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (radios.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Radio, null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp),
+                    )
+                }
+                Text(
+                    stringResource(if (radios.isEmpty()) R.string.radio_add else R.string.see_all),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                )
+            }
+        }
+    }
+}
 
 /** Internet radio stations: the server's plus the ones added on this device. */
 @Composable

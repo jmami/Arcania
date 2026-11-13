@@ -192,4 +192,8 @@
     <string name="radio_delete_server">\"%1$s\" will be deleted from the server for every user.</string>
     <string name="radio_delete_local">\"%1$s\" will be deleted from this device.</string>
     <string name="live">Live</string>
+    <string name="included_in_mixes">Included in mixes</string>
+    <string name="excluded_from_mixes">Excluded from mixes</string>
+    <string name="mixes_and_autoplay">Mixes and automatic queue continuation</string>
+    <string name="see_all">See all</string>
 </resources>

@@ -210,6 +210,10 @@ fun HomeScreen(contentPadding: PaddingValues) {
                     item { MixTile(mixFavs, stringResource(R.string.mix_favourites_desc), Icons.Rounded.Favorite, mixGradients[2]) { vm.play(mixFavs, { app.library.favouritesMix() }) } }
                 }
             }
+            // ---- internet radio
+            item { SectionHeader(stringResource(R.string.tab_radio), onMore = nav::openRadio) }
+            item { org.sinfonier.ui.library.RadioStrip(onOpenAll = nav::openRadio) }
+
             if (decades.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.mix_decade)) }
                 item { DecadeRow(decades) { d, label -> vm.play(label, { app.library.decadeMix(d) }) } }

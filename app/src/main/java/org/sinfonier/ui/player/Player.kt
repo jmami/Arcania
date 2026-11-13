@@ -68,9 +68,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.runtime.Composable
@@ -117,6 +116,7 @@ import org.sinfonier.playback.QueueEntry
 import org.sinfonier.playback.qid
 import org.sinfonier.playback.toSong
 import org.sinfonier.playback.isRadio
+import org.sinfonier.playback.qid
 import org.sinfonier.playback.stationName
 import org.sinfonier.ui.library.StationLogo
 import androidx.compose.animation.core.RepeatMode
@@ -144,9 +144,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
     val position by remember { player.positionFlow(500) }.collectAsState(player.currentPosition)
     val progress = if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
     val primary = MaterialTheme.colorScheme.primary
-    val swipe = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
+    val swipe = rememberTrackSwipeState(item.qid)
 
     Surface(
         color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, primary, 0.12f),
@@ -157,19 +155,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
             .padding(horizontal = 8.dp)
             .height(64.dp)
             .clip(MaterialTheme.shapes.large)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        val threshold = with(density) { 90.dp.toPx() }
-                        when {
-                            swipe.value < -threshold -> player.next()
-                            swipe.value > threshold -> player.previous()
-                        }
-                        scope.launch { swipe.animateTo(0f, spring()) }
-                    },
-                    onDragCancel = { scope.launch { swipe.animateTo(0f) } },
-                ) { _, delta -> scope.launch { swipe.snapTo(swipe.value + delta) } }
-            }
+            .trackSwipe(swipe, state.hasNext, onNext = player::next, onPrevious = player::previous)
             .clickable(onClick = onExpand),
     ) {
         Box {
@@ -182,8 +168,10 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                 Row(
                     Modifier
                         .weight(1f)
-                        .offset { IntOffset(swipe.value.roundToInt(), 0) }
-                        .alpha(1f - (abs(swipe.value) / 600f).coerceIn(0f, 0.7f)),
+                        .graphicsLayer {
+                            translationX = swipe.offset.value
+                            alpha = swipe.alpha()
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.isRadio) StationLogo(item.stationName.orEmpty(), playing = false, size = 48.dp)
@@ -242,6 +230,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
     val radio = item.isRadio
+    val artSwipe = rememberTrackSwipeState(item.qid)
 
     // Drag-down-to-dismiss
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -315,11 +304,11 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     label = "art",
                 ) { lyrics ->
                     if (radio) {
-                        RadioArtwork(item.stationName.orEmpty(), state.isPlaying, dismissModifier)
+                        RadioArtwork(item.stationName.orEmpty(), state.isPlaying, dismissModifier, artSwipe, state.hasNext)
                     } else if (lyrics) {
                         LyricsView(song, Modifier.fillMaxSize(), onDark)
                     } else {
-                        Artwork(artwork, state.isPlaying, dismissModifier)
+                        Artwork(artwork, state.isPlaying, dismissModifier, artSwipe, state.hasNext)
                     }
                 }
             }
@@ -461,13 +450,14 @@ private fun SpeedSheet(speed: Float, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun Artwork(url: String?, playing: Boolean, gestures: Modifier) {
+private fun Artwork(url: String?, playing: Boolean, gestures: Modifier, swipe: TrackSwipeState, hasNext: Boolean) {
     val scale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")
     val player = LocalContext.current.container.player
-    val density = LocalDensity.current
-    var dx by remember { mutableFloatStateOf(0f) }
     val shadow by animateDpAsState(if (playing) 36.dp else 12.dp, label = "shadow")
-    BoxWithConstraints(Modifier.fillMaxSize().then(gestures), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().then(gestures).trackSwipe(swipe, hasNext, onNext = player::next, onPrevious = player::previous),
+        contentAlignment = Alignment.Center,
+    ) {
         val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
         CoverArt(
             null,
@@ -475,20 +465,11 @@ private fun Artwork(url: String?, playing: Boolean, gestures: Modifier) {
                 .size(side)
                 .graphicsLayer {
                     scaleX = scale; scaleY = scale
-                    translationX = dx
-                    rotationZ = dx / 60f
+                    translationX = swipe.offset.value
+                    rotationZ = swipe.fraction * 8f
+                    alpha = swipe.alpha()
                 }
                 .shadow(shadow, MaterialTheme.shapes.extraLarge)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val t = with(density) { 80.dp.toPx() }
-                            if (dx < -t) player.next() else if (dx > t) player.previous()
-                            dx = 0f
-                        },
-                        onDragCancel = { dx = 0f },
-                    ) { _, d -> dx += d }
-                }
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { player.togglePlay() }) },
             url = url,
             size = 800,
@@ -622,33 +603,29 @@ private fun LiveBar(modifier: Modifier = Modifier) {
 
 /** Big station tile shown instead of album art while a radio plays. */
 @Composable
-private fun RadioArtwork(name: String, playing: Boolean, gestures: Modifier) {
+private fun RadioArtwork(name: String, playing: Boolean, gestures: Modifier, swipe: TrackSwipeState, hasNext: Boolean) {
     val scale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")
     val player = LocalContext.current.container.player
-    val density = LocalDensity.current
-    var dx by remember { mutableFloatStateOf(0f) }
     val primary = MaterialTheme.colorScheme.primary
     val hue = ((name.lowercase().hashCode() and 0x7fffffff) % 360).toFloat()
     val base = Color.hsl(hue, 0.45f, 0.42f)
-    BoxWithConstraints(Modifier.fillMaxSize().then(gestures), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().then(gestures).trackSwipe(swipe, hasNext, onNext = player::next, onPrevious = player::previous),
+        contentAlignment = Alignment.Center,
+    ) {
         val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
         Box(
             Modifier
                 .size(side)
-                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dx; rotationZ = dx / 60f }
+                .graphicsLayer {
+                    scaleX = scale; scaleY = scale
+                    translationX = swipe.offset.value
+                    rotationZ = swipe.fraction * 8f
+                    alpha = swipe.alpha()
+                }
                 .shadow(24.dp, MaterialTheme.shapes.extraLarge)
                 .clip(MaterialTheme.shapes.extraLarge)
                 .background(Brush.linearGradient(listOf(lerp(base, primary, 0.4f), lerp(base, Color.Black, 0.45f))))
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val t = with(density) { 80.dp.toPx() }
-                            if (dx < -t) player.next() else if (dx > t) player.previous()
-                            dx = 0f
-                        },
-                        onDragCancel = { dx = 0f },
-                    ) { _, d -> dx += d }
-                }
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { player.togglePlay() }) },
             contentAlignment = Alignment.Center,
         ) {
@@ -677,6 +654,14 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
     var dragFrom by remember { mutableIntStateOf(-1) }
     LaunchedEffect(state.queue) { if (!dragging) local = state.queue }
     LaunchedEffect(Unit) { listState.scrollToItem((state.queuePosition - 1).coerceAtLeast(0)) }
+    // Toggling shuffle: bring the playing song to the top so it's never lost.
+    var lastShuffle by remember { mutableStateOf(state.shuffle) }
+    LaunchedEffect(state.shuffle, state.queuePosition) {
+        if (state.shuffle != lastShuffle) {
+            lastShuffle = state.shuffle
+            if (state.queuePosition >= 0) listState.animateScrollToItem(state.queuePosition)
+        }
+    }
 
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         local = local.toMutableList().apply { add(to.index, removeAt(from.index)) }
@@ -725,7 +710,7 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
                             enabled = !isCurrent && !isDragging,
                             onPlayNext = { player.playNextFromQueue(entry.item.qid) },
                             onRemove = { player.removeFromQueue(entry.item.qid) },
-                        ) {
+                        ) { swipeProgress ->
                             QueueRow(
                                 entry = entry,
                                 isCurrent = isCurrent,
@@ -735,6 +720,7 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
                                 canDrag = true,
                                 onClick = { player.skipToQueueItem(entry.index) },
                                 onRemove = { player.removeFromQueue(entry.item.qid) },
+                                swipeProgress = swipeProgress,
                                 handle = {
                                     Modifier.draggableHandle(
                                         onDragStarted = { dragging = true; dragFrom = local.indexOfFirst { it.key == entry.key } },
@@ -755,51 +741,113 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
     }
 }
 
-/** Swipe right: play next. Swipe left: remove from the queue. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Swipe right: play next. Swipe left: remove from the queue.
+ *
+ * Nothing shows until the finger has travelled a small neutral distance; then
+ * the colour and icon fade in progressively and the action is only armed past
+ * the threshold. Letting go before it (or dragging back) does nothing.
+ * [content] receives the progress (0..1) to dim the row's trailing controls.
+ */
 @Composable
 private fun QueueSwipe(
     enabled: Boolean,
     onPlayNext: () -> Unit,
     onRemove: () -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (progress: () -> Float) -> Unit,
 ) {
     // The row is keyed by queue id and survives reorders: always call the latest callbacks.
     val playNext by androidx.compose.runtime.rememberUpdatedState(onPlayNext)
     val remove by androidx.compose.runtime.rememberUpdatedState(onRemove)
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> { playNext(); false }
-                SwipeToDismissBoxValue.EndToStart -> { remove(); true }
-                SwipeToDismissBoxValue.Settled -> true
-            }
-        },
-    )
-    SwipeToDismissBox(
-        state = state,
-        gesturesEnabled = enabled,
-        backgroundContent = {
-            val direction = state.dismissDirection
-            val (color, icon, align) = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(MaterialTheme.colorScheme.primaryContainer, Icons.Rounded.PlaylistPlay, Alignment.CenterStart)
-                SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.errorContainer, Icons.Rounded.DeleteOutline, Alignment.CenterEnd)
-                else -> Triple(Color.Transparent, null, Alignment.Center)
-            }
-            Box(Modifier.fillMaxSize().background(color).padding(horizontal = 24.dp), contentAlignment = align) {
-                if (icon != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(if (direction == SwipeToDismissBoxValue.StartToEnd) R.string.play_next else R.string.remove_from_queue),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val neutral = with(density) { 28.dp.toPx() }
+    val threshold = with(density) { 110.dp.toPx() }
+    var width by remember { mutableFloatStateOf(1f) }
+    var armed by remember { mutableStateOf(false) }
+
+    fun progress(): Float = ((kotlin.math.abs(offset.value) - neutral) / (threshold - neutral)).coerceIn(0f, 1f)
+
+    val playColor = MaterialTheme.colorScheme.primaryContainer
+    val removeColor = MaterialTheme.colorScheme.errorContainer
+    val playIcon = MaterialTheme.colorScheme.onPrimaryContainer
+    val removeIcon = MaterialTheme.colorScheme.onErrorContainer
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val v = offset.value
+                        scope.launch {
+                            when {
+                                v >= threshold -> {
+                                    playNext()
+                                    offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+                                }
+                                v <= -threshold -> {
+                                    offset.animateTo(-width, tween(160))
+                                    remove()
+                                    // If the row is still there (e.g. it became the current song), bring it back.
+                                    kotlinx.coroutines.delay(600)
+                                    offset.animateTo(0f)
+                                }
+                                else -> offset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+                            }
+                            armed = false
+                        }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) }; armed = false },
+                ) { change, delta ->
+                    change.consume()
+                    scope.launch {
+                        offset.snapTo(offset.value + delta)
+                        val nowArmed = kotlin.math.abs(offset.value) >= threshold
+                        if (nowArmed != armed) {
+                            armed = nowArmed
+                            if (nowArmed) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
+                        }
                     }
                 }
-            }
-        },
-    ) { content() }
+            },
+    ) {
+        // Background: neutral at first, then the action's colour and icon fade in.
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val p = progress()
+                    if (p > 0f) {
+                        val color = if (offset.value > 0) playColor else removeColor
+                        drawRect(color.copy(alpha = color.alpha * p))
+                    }
+                }
+                .padding(horizontal = 24.dp),
+        ) {
+            val right = offset.value > 0
+            Icon(
+                if (right) Icons.Rounded.PlaylistPlay else Icons.Rounded.DeleteOutline,
+                stringResource(if (right) R.string.play_next else R.string.remove_from_queue),
+                tint = if (right) playIcon else removeIcon,
+                modifier = Modifier
+                    .align(if (right) Alignment.CenterStart else Alignment.CenterEnd)
+                    .graphicsLayer {
+                        val p = progress()
+                        alpha = p
+                        val s = 0.6f + 0.4f * p + if (armed) 0.15f else 0f
+                        scaleX = s; scaleY = s
+                    },
+            )
+        }
+        Box(Modifier.graphicsLayer { translationX = offset.value }) {
+            content { progress() }
+        }
+    }
 }
 
 @Composable
@@ -812,9 +860,12 @@ private fun QueueRow(
     canDrag: Boolean,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    swipeProgress: () -> Float = { 0f },
     handle: @Composable () -> Modifier,
 ) {
     val m = entry.item.mediaMetadata
+    // Duration and the remove button fade out while the row is swiped.
+    val trailing = Modifier.graphicsLayer { alpha = 1f - swipeProgress() }
     val elevation by animateDpAsState(if (elevated) 8.dp else 0.dp, label = "elev")
     Surface(
         shadowElevation = elevation,
@@ -863,9 +914,10 @@ private fun QueueRow(
                 formatDuration((m.durationMs ?: 0L) / 1000),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = trailing,
             )
             if (!isCurrent) {
-                IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = onRemove, modifier = trailing) { Icon(Icons.Rounded.Close, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else Spacer(Modifier.width(48.dp))
         }
     }

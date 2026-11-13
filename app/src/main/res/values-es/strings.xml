@@ -191,4 +191,8 @@
     <string name="radio_delete_server">«%1$s» se eliminará del servidor para todos los usuarios.</string>
     <string name="radio_delete_local">«%1$s» se eliminará de este dispositivo.</string>
     <string name="live">En directo</string>
+    <string name="included_in_mixes">Incluida en los mix</string>
+    <string name="excluded_from_mixes">Excluida de los mix</string>
+    <string name="mixes_and_autoplay">Mix y continuación automática de la cola</string>
+    <string name="see_all">Ver todo</string>
 </resources>

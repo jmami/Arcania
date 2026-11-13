@@ -98,6 +98,7 @@ import kotlin.reflect.KClass
 @Serializable data object PlaylistsRoute
 @Serializable data object SearchRoute
 @Serializable data object SettingsRoute
+@Serializable data object RadioRoute
 @Serializable data class AlbumRoute(val id: String)
 @Serializable data class ArtistRoute(val id: String)
 @Serializable data class PlaylistRoute(val id: String)
@@ -226,6 +227,7 @@ private fun MainContent(openPlayerRequest: Int) {
                         composable<PlaylistsRoute> { PlaylistsScreen(content) }
                         composable<SearchRoute> { SearchScreen(content) }
                         composable<SettingsRoute> { SettingsScreen(content) }
+                        composable<RadioRoute> { org.sinfonier.ui.library.RadioScreen(content) }
                         composable<AlbumRoute> { AlbumScreen(it.toRoute<AlbumRoute>().id, content) }
                         composable<ArtistRoute> { ArtistScreen(it.toRoute<ArtistRoute>().id, content) }
                         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id, content) }
@@ -318,6 +320,7 @@ private class NavActionsImpl(private val nav: NavHostController) : NavActions {
     override fun openArtist(id: String) = nav.navigate(ArtistRoute(id))
     override fun openPlaylist(id: String) = nav.navigate(PlaylistRoute(id))
     override fun openSettings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
+    override fun openRadio() = nav.navigate(RadioRoute) { launchSingleTop = true }
     override fun back() { nav.popBackStack() }
 }
 

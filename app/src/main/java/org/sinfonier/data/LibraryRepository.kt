@@ -118,6 +118,15 @@ class LibraryRepository(
 
     // ------------------------------------------------------------------ mixes
 
+    /** Ids of songs excluded from mixes and from the queue continuation. */
+    val mixExclusions: StateFlow<Set<String>> = db.mixExclusions().ids().map { it.toSet() }
+        .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    suspend fun setIncludedInMixes(songId: String, included: Boolean) {
+        if (included) db.mixExclusions().remove(songId)
+        else db.mixExclusions().add(org.sinfonier.data.db.MixExclusionEntity(songId))
+    }
+
     suspend fun trackMix(size: Int = 100): List<Song> =
         filter.value.let { f -> db.songs().random(f.all, f.folders, f.offline, size).map { it.toSong() } }
 
@@ -136,6 +145,9 @@ class LibraryRepository(
         val downloaded = if (f.offline) db.downloads().done().map { it.songId }.toSet() else null
         return db.albums().random(f.all, f.folders, f.offline, albums).flatMap { a ->
             db.songs().byAlbumNow(a.id).filter { downloaded == null || it.id in downloaded }.map { it.toSong() }
+        }.let { songs ->
+            val excluded = db.mixExclusions().idsNow().toSet()
+            songs.filter { it.id !in excluded }
         }
     }
 
@@ -147,7 +159,8 @@ class LibraryRepository(
     suspend fun continuation(seed: Song, exclude: Set<String>, count: Int = 20): List<Song> {
         val f = filter.value
         val picks = LinkedHashMap<String, Song>()
-        fun add(list: List<Song>) = list.forEach { if (it.id !in exclude && it.id !in picks) picks[it.id] = it }
+        val excluded = db.mixExclusions().idsNow().toSet()
+        fun add(list: List<Song>) = list.forEach { if (it.id !in exclude && it.id !in excluded && it.id !in picks) picks[it.id] = it }
 
         if (!f.offline) {
             val server = (seed.artistId?.let { api.similarSongs(it, 30) }.orEmpty())

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
@@ -187,6 +188,7 @@ fun SongRow(
     val download = downloads[song.id]
     val isCurrent = playerState.current?.mediaId == song.id
     val starred = overrides[song.id] ?: song.isStarred
+    val excluded by app.library.mixExclusions.collectAsState()
     val menu = LocalSongMenu.current
 
     Row(
@@ -234,6 +236,13 @@ fun SongRow(
                 DownloadBadge(download?.state)
                 if (starred) {
                     Icon(Icons.Rounded.Favorite, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                }
+                if (song.id in excluded) {
+                    Icon(
+                        Icons.Rounded.Block, stringResource(org.sinfonier.R.string.excluded_from_mixes),
+                        Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(

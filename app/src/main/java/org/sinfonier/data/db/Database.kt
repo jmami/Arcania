@@ -29,6 +29,8 @@ private const val ARTIST_FILTER =
         "(:offline = 0 OR ar.id IN (SELECT artistId FROM songs WHERE id IN $DOWNLOADED) " +
         "OR ar.id IN (SELECT artistId FROM albums WHERE id IN (SELECT albumId FROM songs WHERE id IN $DOWNLOADED)))"
 
+/** Songs the user excluded from mixes and from the automatic queue continuation. */
+private const val MIXABLE = "s.id NOT IN (SELECT songId FROM mix_exclusions)"
 
 data class YearBucket(val decade: Int, val count: Int)
 data class GenreCount(val genre: String, val count: Int)
@@ -60,19 +62,19 @@ interface SongDao {
     @Query("SELECT * FROM songs s WHERE $SONG_FILTER ORDER BY created DESC LIMIT :limit")
     fun recentlyAdded(allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<SongEntity>>
 
-    @Query("SELECT * FROM songs s WHERE $SONG_FILTER ORDER BY RANDOM() LIMIT :limit")
+    @Query("SELECT * FROM songs s WHERE $SONG_FILTER AND $MIXABLE ORDER BY RANDOM() LIMIT :limit")
     suspend fun random(allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): List<SongEntity>
 
-    @Query("SELECT * FROM songs s WHERE s.starred AND $SONG_FILTER ORDER BY RANDOM() LIMIT :limit")
+    @Query("SELECT * FROM songs s WHERE s.starred AND $SONG_FILTER AND $MIXABLE ORDER BY RANDOM() LIMIT :limit")
     suspend fun randomStarred(allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): List<SongEntity>
 
-    @Query("SELECT * FROM songs s WHERE s.year BETWEEN :from AND :to AND $SONG_FILTER ORDER BY RANDOM() LIMIT :limit")
+    @Query("SELECT * FROM songs s WHERE s.year BETWEEN :from AND :to AND $SONG_FILTER AND $MIXABLE ORDER BY RANDOM() LIMIT :limit")
     suspend fun randomByYears(from: Int, to: Int, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): List<SongEntity>
 
-    @Query("SELECT * FROM songs s WHERE s.genre = :genre AND $SONG_FILTER ORDER BY RANDOM() LIMIT :limit")
+    @Query("SELECT * FROM songs s WHERE s.genre = :genre AND $SONG_FILTER AND $MIXABLE ORDER BY RANDOM() LIMIT :limit")
     suspend fun randomByGenre(genre: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): List<SongEntity>
 
-    @Query("SELECT * FROM songs s WHERE s.artistId = :artistId AND $SONG_FILTER ORDER BY RANDOM() LIMIT :limit")
+    @Query("SELECT * FROM songs s WHERE s.artistId = :artistId AND $SONG_FILTER AND $MIXABLE ORDER BY RANDOM() LIMIT :limit")
     suspend fun randomByArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): List<SongEntity>
 
     @Query("SELECT * FROM songs s WHERE (s.artistId = :artistId OR s.albumId IN (SELECT id FROM albums WHERE artistId = :artistId)) AND $SONG_FILTER ORDER BY playCount DESC, title LIMIT :limit")
@@ -225,6 +227,14 @@ interface PendingDao {
 }
 
 @Dao
+interface MixExclusionDao {
+    @Query("SELECT songId FROM mix_exclusions") fun ids(): Flow<List<String>>
+    @Query("SELECT songId FROM mix_exclusions") suspend fun idsNow(): List<String>
+    @Upsert suspend fun add(item: MixExclusionEntity)
+    @Query("DELETE FROM mix_exclusions WHERE songId = :id") suspend fun remove(id: String)
+}
+
+@Dao
 interface RadioDao {
     @Query("SELECT * FROM radios WHERE pending != 3 ORDER BY name COLLATE NOCASE") fun visible(): Flow<List<RadioEntity>>
     @Query("SELECT * FROM radios") suspend fun all(): List<RadioEntity>
@@ -261,13 +271,20 @@ val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
     }
 }
 
+/** v4 lets songs be excluded from mixes. */
+val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+    override fun migrate(db: androidx.sqlite.SQLiteConnection) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `mix_exclusions` (`songId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`songId`))")
+    }
+}
+
 @Database(
     entities = [
         FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class,
         ArtistFolderEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
-        DownloadEntity::class, PendingActionEntity::class, RadioEntity::class,
+        DownloadEntity::class, PendingActionEntity::class, RadioEntity::class, MixExclusionEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class SinfonierDatabase : RoomDatabase() {
@@ -279,11 +296,12 @@ abstract class SinfonierDatabase : RoomDatabase() {
     abstract fun pending(): PendingDao
     abstract fun folders(): FolderDao
     abstract fun radios(): RadioDao
+    abstract fun mixExclusions(): MixExclusionDao
 
     companion object {
         fun create(context: Context): SinfonierDatabase =
             Room.databaseBuilder(context, SinfonierDatabase::class.java, "library.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

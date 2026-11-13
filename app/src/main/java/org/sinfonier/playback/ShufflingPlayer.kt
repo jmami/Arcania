@@ -13,9 +13,10 @@ import java.util.concurrent.CopyOnWriteArraySet
 /**
  * Shuffle the way a music app user expects it (Symfonium style):
  *
- *  - Turning shuffle on physically reorders the queue (current song first, the
- *    rest shuffled), so the queue screen shows exactly what will play next and
- *    songs can still be dragged around or swiped away.
+ *  - Turning shuffle on physically reorders the songs that haven't played yet
+ *    (everything after the current one). Played songs and the current song keep
+ *    their place, so the queue screen doesn't jump; it shows exactly what will
+ *    play next and songs can still be dragged around or swiped away.
  *  - Turning it off restores the order the queue had before shuffling,
  *    including any manual reordering done before shuffle was enabled.
  *  - Songs added while shuffled are slotted into that original order too:
@@ -63,7 +64,7 @@ class ShufflingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
             original.clear()
             original += qids()
             shuffled = true
-            applyOrder(shuffledOrder())
+            applyOrder(shuffledOrder(fresh = false))
         } else {
             shuffled = false
             applyOrder(restoredOrder())
@@ -140,7 +141,7 @@ class ShufflingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
         original.clear()
         if (shuffled) {
             original += qids()
-            applyOrder(shuffledOrder())
+            applyOrder(shuffledOrder(fresh = true))
         }
     }
 
@@ -148,10 +149,16 @@ class ShufflingPlayer(private val exo: ExoPlayer) : ForwardingPlayer(exo) {
 
     private fun qids(): List<String> = (0 until exo.mediaItemCount).map { exo.getMediaItemAt(it).qid }
 
-    private fun shuffledOrder(): List<String> {
+    /**
+     * [fresh] (a brand new queue): the starting song first and everything else
+     * shuffled. Otherwise only the songs after the current one are shuffled.
+     */
+    private fun shuffledOrder(fresh: Boolean): List<String> {
         val ids = qids()
         val current = exo.currentMediaItem?.qid ?: return ids.shuffled()
-        return listOf(current) + (ids - current).shuffled()
+        if (fresh) return listOf(current) + (ids - current).shuffled()
+        val cur = exo.currentMediaItemIndex
+        return ids.subList(0, cur + 1) + ids.subList(cur + 1, ids.size).shuffled()
     }
 
     private fun restoredOrder(): List<String> {

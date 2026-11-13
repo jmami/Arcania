@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.sinfonier.R
+import androidx.compose.material.icons.rounded.Shuffle
 import org.sinfonier.container
 import org.sinfonier.data.api.MusicFolder
 import org.sinfonier.data.api.Playlist
@@ -152,6 +153,34 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
                 stringResource(if (starred) R.string.unfavourite else R.string.favourite),
             ) {
                 close { app.setStarred(song.id, !starred) }
+            }
+            // Mixes and the automatic queue continuation skip excluded songs.
+            val exclusions by app.library.mixExclusions.collectAsState()
+            val included = song.id !in exclusions
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { scope.launch { app.library.setIncludedInMixes(song.id, !included) } }
+                    .padding(start = 24.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Shuffle, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(if (included) R.string.included_in_mixes else R.string.excluded_from_mixes),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        stringResource(R.string.mixes_and_autoplay),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = included,
+                    onCheckedChange = { scope.launch { app.library.setIncludedInMixes(song.id, it) } },
+                )
             }
             val downloadState by app.downloads.states.collectAsState()
             val queuedMsg2 = stringResource(R.string.download_queued)
