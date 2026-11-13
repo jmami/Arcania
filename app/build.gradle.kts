@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "org.sinfonier"
+    namespace = "org.arcania"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "org.sinfonier"
+        applicationId = "org.arcania"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Sinfonier" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Arcania" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <style name="Theme.Sinfonier.Starting" parent="Theme.SplashScreen">
+    <style name="Theme.Arcania.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="postSplashScreenTheme">@style/Theme.Sinfonier</item>
+        <item name="postSplashScreenTheme">@style/Theme.Arcania</item>
     </style>
 </resources>

@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Sinfonier"
+rootProject.name = "Arcania"
 include(":app")

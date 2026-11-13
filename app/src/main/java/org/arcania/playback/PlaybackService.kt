@@ -1,0 +1,414 @@
+package org.arcania.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
+import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.arcania.R
+import org.arcania.container
+import org.arcania.ui.MainActivity
+
+/**
+ * Hosts the ExoPlayer instance and the MediaSession. Media3 takes care of the
+ * foreground notification, lock-screen controls, Bluetooth / headset buttons
+ * and audio focus.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+
+    private companion object { const val TAG = "ArcaniaPlayback" }
+
+    private var session: MediaSession? = null
+    private lateinit var exo: ExoPlayer
+    private lateinit var player: ShufflingPlayer
+    private lateinit var cacheFactory: CacheDataSource.Factory
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var queueStore: QueueStore
+    private var restoring = false
+    /** Set while the current radio item is swapped for one with a new ICY title. */
+    private var icyUpdate = false
+
+    // Scrobbling bookkeeping
+    private var scrobbleId: String? = null
+    private var playedMs = 0L
+    private var scrobbled = false
+    private var tickJob: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val container = container
+        queueStore = QueueStore(this)
+
+        // Remote streams go through the on-disk cache; downloaded songs are
+        // swapped for their local file before anything is opened.
+        cacheFactory = CacheDataSource.Factory()
+            .setCache(container.mediaCache)
+            .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(container.http))
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val downloads = container.downloads
+        val http = container.http
+        // Internet radio skips the cache (a live stream never ends).
+        val routed = RadioRoutingDataSource.Factory(cacheFactory, OkHttpDataSource.Factory(http))
+        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, routed)) { spec ->
+            val key = spec.key
+            if (key != null && key.isRadioId) return@Factory spec.withUri(resolveRadioPlaylist(http, spec.uri))
+            val local = key?.let { downloads.localPath(it) }
+            if (local != null) spec.withUri(android.net.Uri.fromFile(java.io.File(local))) else spec
+        }
+
+        exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        player = ShufflingPlayer(exo)
+        player.addListener(PlayerListener())
+        exo.playbackParameters = PlaybackParameters(container.settings.current.playbackSpeed)
+        exo.addListener(object : Player.Listener {
+            // "What's on air" for internet radio, from the stream's ICY metadata.
+            override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+                val icy = (0 until metadata.length()).map { metadata[it] }
+                    .filterIsInstance<androidx.media3.extractor.metadata.icy.IcyInfo>().lastOrNull() ?: return
+                val index = exo.currentMediaItemIndex
+                val item = exo.currentMediaItem?.takeIf { it.isRadio } ?: return
+                val updated = item.withStreamTitle(icy.title)
+                if (updated === item) return
+                icyUpdate = true
+                try { exo.replaceMediaItem(index, updated) } finally { icyUpdate = false }
+            }
+        })
+
+        val activityIntent = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        session = MediaSession.Builder(this, player)
+            .setSessionActivity(activityIntent)
+            .setCallback(SessionCallback())
+            .build()
+
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().apply {
+                setSmallIcon(R.drawable.ic_notification)
+            }
+        )
+
+        restoreQueue()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!player.playWhenReady || player.mediaItemCount == 0) {
+            saveQueue()
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        saveQueue()
+        scope.cancel()
+        session?.run {
+            player.release()
+            release()
+        }
+        session = null
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ queue persistence
+
+    private fun restoreQueue() {
+        scope.launch {
+            val saved = queueStore.load() ?: return@launch
+            if (player.mediaItemCount > 0 || saved.songs.isEmpty()) return@launch
+            val items = saved.toMediaItems()
+            restoring = true
+            exo.repeatMode = saved.repeatMode
+            exo.setMediaItems(items, saved.index.coerceIn(0, items.lastIndex), saved.positionMs)
+            if (saved.shuffle) player.restoreShuffle(saved.original ?: items.indices.toList())
+            // A live stream would start downloading right away: radio waits for play.
+            if (exo.currentMediaItem?.isRadio != true) exo.prepare()
+            restoring = false
+        }
+    }
+
+    /** Rebuilds a saved queue; radio stations are stored next to the songs. */
+    private fun SavedQueue.toMediaItems(): List<MediaItem> {
+        val api = container.api
+        val stations = radios.associateBy { RADIO_ID_PREFIX + it.id }
+        return songs.mapNotNull { song ->
+            if (song.id.isRadioId) stations[song.id]?.toMediaItem() else song.toMediaItem(api)
+        }
+    }
+
+    private fun saveQueue() {
+        if (restoring || !::player.isInitialized || player.reordering) return
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        queueStore.save(
+            SavedQueue(
+                songs = items.map { it.toSong() },
+                radios = items.filter { it.isRadio }.map { it.toRadioStation() }.distinctBy { it.id },
+                index = player.currentMediaItemIndex,
+                positionMs = player.currentPosition,
+                shuffle = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+                original = player.originalPositions(),
+            )
+        )
+    }
+
+    // ------------------------------------------------------------------ prefetch
+
+    private var prefetchJob: Job? = null
+
+    /**
+     * Caches the next N songs of the queue in full (N is a setting), so skipping
+     * ahead is instant and short network drops go unnoticed. Downloaded songs
+     * are skipped. Runs a couple of seconds after a track change so the current
+     * song gets the bandwidth first.
+     */
+    private fun schedulePrefetch() {
+        if (player.reordering) return
+        prefetchJob?.cancel()
+        val count = container.settings.current.prefetchCount
+        if (count <= 0 || container.library.filter.value.offline) return
+        val cur = player.currentMediaItemIndex
+        val upcoming = (1..count).map { cur + it }.filter { it < player.mediaItemCount }.map { player.getMediaItemAt(it) }
+        if (upcoming.isEmpty()) return
+        prefetchJob = scope.launch {
+            delay(3000)
+            withContext(Dispatchers.IO) {
+                for (item in upcoming) {
+                    if (!isActive) break
+                    if (item.isRadio || container.downloads.localPath(item.mediaId) != null) continue
+                    val uri = item.localConfiguration?.uri ?: continue
+                    val spec = DataSpec.Builder().setUri(uri).setKey(item.mediaId).build()
+                    // If the player already has this song open its cache span is locked and
+                    // a read here would not be cached: leave it to the player.
+                    val cache = container.mediaCache
+                    val probe = runCatching { cache.startReadWriteNonBlocking(item.mediaId, 0, C.LENGTH_UNSET.toLong()) }.getOrNull()
+                    if (probe == null) continue
+                    if (!probe.isCached) cache.releaseHoleSpan(probe)
+
+                    // Reading through CacheDataSource writes the stream into the cache.
+                    val source = cacheFactory.createDataSource()
+                    val result = runCatching {
+                        var total = 0L
+                        try {
+                            source.open(spec)
+                            val buffer = ByteArray(64 * 1024)
+                            while (isActive) {
+                                val n = source.read(buffer, 0, buffer.size)
+                                if (n == C.RESULT_END_OF_INPUT) break
+                                total += n
+                            }
+                        } finally {
+                            source.close()
+                        }
+                        total
+                    }
+                    result.onFailure { android.util.Log.w(TAG, "prefetch failed for ${item.mediaId}: $it") }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ scrobbling
+
+    private fun startTicking() {
+        tickJob?.cancel()
+        tickJob = scope.launch {
+            var sinceSave = 0
+            while (isActive) {
+                delay(1000)
+                if (player.isPlaying) {
+                    playedMs += 1000
+                    maybeScrobble()
+                }
+                if (player.isPlaying && ++sinceSave >= 15) { sinceSave = 0; saveQueue() }
+            }
+        }
+    }
+
+    private fun maybeScrobble() {
+        val id = scrobbleId ?: return
+        if (scrobbled) return
+        val duration = player.duration.takeIf { it > 0 } ?: return
+        // Played time is wall-clock, so a faster speed counts proportionally more.
+        if (playedMs * player.playbackParameters.speed >= minOf(duration / 2, 4 * 60_000L)) {
+            scrobbled = true
+            scope.launch { container.library.recordPlay(id) }
+        }
+    }
+
+    private fun onNewTrack(item: MediaItem?) {
+        applySpeed(item)
+        if (item?.isRadio == true) { scrobbleId = null; return }
+        scrobbleId = item?.mediaId
+        playedMs = 0
+        scrobbled = false
+        item?.mediaId?.let { id -> scope.launch { container.library.nowPlaying(id) } }
+    }
+
+    /** Live radio always plays at 1×; the saved speed (podcasts…) applies to everything else. */
+    private var radioSpeed = false
+
+    private fun applySpeed(item: MediaItem?) {
+        val radio = item?.isRadio == true
+        if (radio == radioSpeed) return
+        radioSpeed = radio
+        exo.playbackParameters = PlaybackParameters(if (radio) 1f else container.settings.current.playbackSpeed)
+    }
+
+    // ------------------------------------------------------------------ queue continuation
+
+    private var continuing = false
+
+    /**
+     * When the last song of the queue starts (and repeat is off), fetch similar
+     * songs and append them so the music never stops.
+     */
+    private fun maybeContinueQueue() {
+        if (continuing || restoring || player.reordering) return
+        if (!container.settings.current.autoplay) return
+        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
+        if (player.hasNextMediaItem()) return
+        val seed = player.currentMediaItem?.takeIf { !it.isRadio }?.toSong() ?: return
+        continuing = true
+        scope.launch {
+            try {
+                val exclude = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                val more = runCatching { container.library.continuation(seed, exclude) }.getOrDefault(emptyList())
+                if (more.isNotEmpty() && !player.hasNextMediaItem()) {
+                    player.addMediaItems(more.map { it.toMediaItem(container.api) }.toMutableList())
+                }
+            } finally {
+                continuing = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ listeners
+
+    private inner class PlayerListener : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (icyUpdate) return
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId || mediaItem?.isRadio == true) {
+                onNewTrack(mediaItem)
+            }
+            saveQueue()
+            maybeContinueQueue()
+            schedulePrefetch()
+        }
+
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (icyUpdate) return
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                maybeContinueQueue()
+                schedulePrefetch()
+            }
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) = maybeContinueQueue()
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            saveQueue()
+            schedulePrefetch()
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            if (radioSpeed) return
+            scope.launch { container.settings.setPlaybackSpeed(playbackParameters.speed) }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                if (tickJob?.isActive != true) startTicking()
+            } else {
+                saveQueue()
+            }
+        }
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+        /**
+         * Controllers may strip the stream URI when items cross the binder, so
+         * resolve it again from the media id; also make sure each entry has a
+         * queue id for the shuffle bookkeeping.
+         */
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val api = container.api
+            val resolved = mediaItems.map { item ->
+                val withUri = if (item.localConfiguration != null) item
+                else if (item.isRadio) item.buildUpon()
+                    .setUri(item.radioStreamUrl)
+                    .setCustomCacheKey(item.mediaId)
+                    .build()
+                else item.buildUpon()
+                    .setUri(api.streamUrl(item.mediaId))
+                    .setCustomCacheKey(item.mediaId)
+                    .build()
+                withUri.withQid()
+            }.toMutableList()
+            return Futures.immediateFuture(resolved)
+        }
+
+        /** Lets "press play on the headset" resume the last queue after the app was killed. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaItemsWithStartPosition> {
+            val saved = queueStore.loadBlocking()
+            val items = saved?.toMediaItems().orEmpty()
+            return Futures.immediateFuture(
+                MediaItemsWithStartPosition(
+                    items,
+                    saved?.index?.coerceIn(0, (items.size - 1).coerceAtLeast(0)) ?: 0,
+                    saved?.positionMs ?: 0L,
+                )
+            )
+        }
+    }
+}
