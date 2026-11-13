@@ -199,7 +199,8 @@ private fun MainContent(openPlayerRequest: Int) {
 
     val actions = remember(nav) { NavActionsImpl(nav) }
 
-    CompositionLocalProvider(LocalNavActions provides actions) {
+    val statusTint = remember { org.sinfonier.ui.common.StatusBarTint() }
+    CompositionLocalProvider(LocalNavActions provides actions, org.sinfonier.ui.common.LocalStatusBarTint provides statusTint) {
         SongMenuHost(onNavigate = { expanded = false }) {
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
@@ -234,12 +235,16 @@ private fun MainContent(openPlayerRequest: Int) {
                     }
                 }
 
-                // Keeps scrolled content from running under the clock and status icons.
+                // Solid status bar in the colour of the screen's top edge, so
+                // scrolled content never shows through the clock and icons.
+                val barColor by androidx.compose.animation.animateColorAsState(
+                    statusTint.color ?: MaterialTheme.colorScheme.background, label = "statusBar",
+                )
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.75f))
+                        .background(barColor)
                 )
 
                 AnimatedVisibility(

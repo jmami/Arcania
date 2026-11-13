@@ -1,5 +1,6 @@
 package org.sinfonier.ui.home
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -170,6 +171,7 @@ fun HomeScreen(contentPadding: PaddingValues) {
     val mixFavs = stringResource(R.string.mix_favourites)
 
     PullToRefreshBox(isRefreshing = sync.running, onRefresh = vm::sync) {
+        org.sinfonier.ui.common.StatusBarColor(primary.copy(alpha = 0.22f).compositeOver(MaterialTheme.colorScheme.background))
         LazyColumn(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
             modifier = Modifier

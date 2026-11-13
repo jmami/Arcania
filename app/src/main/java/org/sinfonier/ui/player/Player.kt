@@ -1,6 +1,9 @@
 package org.sinfonier.ui.player
 
 import android.os.Build
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Person
@@ -298,6 +301,12 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
             )
         )
 
+        // Opaque status bar strip (no backdrop showing through the clock/icons).
+        Box(
+            Modifier.fillMaxWidth()
+                .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
+                .background(primary.copy(alpha = 0.3f).compositeOver(Color(0xFF0B0B10)))
+        )
         Column(
             Modifier
                 .fillMaxSize()

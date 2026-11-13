@@ -1,5 +1,6 @@
 package org.sinfonier.ui.detail
 
+import androidx.compose.ui.graphics.compositeOver
 import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -146,6 +147,7 @@ private fun DetailHeader(
     val nav = LocalNavActions.current
     val bg = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
+    org.sinfonier.ui.common.StatusBarColor(primary.copy(alpha = 0.25f).compositeOver(bg))
     Box(Modifier.fillMaxWidth()) {
         // Backdrop: blurred artwork (Android 12+) fading into the background.
         Box(Modifier.matchParentSize()) {
@@ -261,7 +263,7 @@ private fun CollectionActions(
  * fills inside the button; after [holdMs] the songs are queued. Letting go early cancels.
  */
 @Composable
-private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: () -> Unit, holdMs: Int = 3000) {
+private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: () -> Unit, holdMs: Int = 1500) {
     val scope = rememberCoroutineScope()
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -446,6 +448,7 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
     val a = artist ?: run { org.sinfonier.ui.components.CenteredLoading(); return }
     val albums = albumsState.orEmpty()
     val starred = overrides[a.id] ?: (a.starred != null)
+    val queuedMsg = stringResource(R.string.added_to_queue)
     TintedByArtwork(a.coverArt) {
         LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
             item {
@@ -461,17 +464,23 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
                         FilledTonalIconButton(onClick = { app.setStarred(a.id, !starred, StarKind.ARTIST) }, modifier = Modifier.size(48.dp)) {
                             Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
                         }
-                        FilledTonalIconButton(
-                            onClick = { app.appScope.launch { app.player.playSongs(vm.allSongs(), shuffle = true, source = a.name) } },
-                            modifier = Modifier.size(56.dp),
-                        ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
-                        FilledIconButton(
-                            onClick = {
+                        // Same as albums: tap plays, hold queues all the artist's songs.
+                        HoldToQueuePlayButton(
+                            onPlay = {
                                 if (top.isNotEmpty()) app.player.playSongs(top, source = a.name)
                                 else app.appScope.launch { app.player.playSongs(vm.allSongs(), source = a.name) }
                             },
-                            modifier = Modifier.size(64.dp),
-                        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(34.dp)) }
+                            onQueue = {
+                                app.appScope.launch {
+                                    app.player.addToQueue(vm.allSongs())
+                                    app.toast(queuedMsg)
+                                }
+                            },
+                        )
+                        FilledTonalIconButton(
+                            onClick = { app.appScope.launch { app.player.playSongs(vm.allSongs(), shuffle = true, source = a.name) } },
+                            modifier = Modifier.size(48.dp),
+                        ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
                     }
                 }
             }

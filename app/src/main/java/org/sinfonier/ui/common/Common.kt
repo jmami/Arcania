@@ -93,3 +93,30 @@ fun formatTotal(seconds: Int): String {
         else -> "${seconds.coerceAtLeast(0)} s"
     }
 }
+
+/**
+ * Colour of the opaque strip behind the status bar. Screens declare the colour of
+ * their top edge with [StatusBarColor]; the most recently shown one wins.
+ */
+class StatusBarTint {
+    private val entries = androidx.compose.runtime.mutableStateListOf<Pair<Any, androidx.compose.ui.graphics.Color>>()
+    val color: androidx.compose.ui.graphics.Color? get() = entries.lastOrNull()?.second
+
+    internal fun set(owner: Any, color: androidx.compose.ui.graphics.Color) {
+        val i = entries.indexOfFirst { it.first === owner }
+        if (i >= 0) { if (entries[i].second != color) entries[i] = owner to color } else entries.add(owner to color)
+    }
+
+    internal fun remove(owner: Any) { entries.removeAll { it.first === owner } }
+}
+
+val LocalStatusBarTint = staticCompositionLocalOf { StatusBarTint() }
+
+/** Paints the status bar with [color] while this composable is on screen. */
+@androidx.compose.runtime.Composable
+fun StatusBarColor(color: androidx.compose.ui.graphics.Color) {
+    val tint = LocalStatusBarTint.current
+    val owner = androidx.compose.runtime.remember { Any() }
+    androidx.compose.runtime.SideEffect { tint.set(owner, color) }
+    androidx.compose.runtime.DisposableEffect(tint) { onDispose { tint.remove(owner) } }
+}
