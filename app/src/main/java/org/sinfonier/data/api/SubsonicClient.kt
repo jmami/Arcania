@@ -248,7 +248,7 @@ class SubsonicClient(
 
     companion object {
         const val API_VERSION = "1.16.1"
-        const val CLIENT_NAME = "Sinfonier"
+        const val CLIENT_NAME = "Arcania"
 
         fun buildCredentials(baseUrl: String, user: String, password: String): ServerCredentials {
             val saltBytes = ByteArray(8).also { SecureRandom().nextBytes(it) }

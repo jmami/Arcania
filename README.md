@@ -1,4 +1,4 @@
-# Sinfonier
+# Arcanía
 
 Reproductor de música **open source** para Android que se conecta a tu servidor
 [Navidrome](https://www.navidrome.org/) (o cualquier servidor compatible con Subsonic / OpenSubsonic).
