@@ -20,6 +20,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Favorite
@@ -151,7 +156,7 @@ fun HomeScreen(contentPadding: PaddingValues) {
     val randomArtists by vm.randomArtists.collectAsState()
     val forgotten by vm.forgotten.collectAsState()
 
-    val user = app.settings.current.credentials?.username.orEmpty()
+    var pickDecade by remember { mutableStateOf(false) }
     val greeting = stringResource(
         when (remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }) {
             in 5..12 -> R.string.greeting_morning
@@ -174,12 +179,7 @@ fun HomeScreen(contentPadding: PaddingValues) {
             item {
                 Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(greeting, style = MaterialTheme.typography.headlineLarge)
-                            if (user.isNotEmpty()) {
-                                Text(user, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        Text(greeting, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                         IconButton(onClick = nav::openSettings) { Icon(Icons.Rounded.Settings, null) }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -208,16 +208,15 @@ fun HomeScreen(contentPadding: PaddingValues) {
                     item { MixTile(mixTracks, stringResource(R.string.mix_tracks_desc), Icons.Rounded.Shuffle, mixGradients[0]) { vm.play(mixTracks, { app.library.trackMix() }) } }
                     item { MixTile(mixAlbums, stringResource(R.string.mix_albums_desc), Icons.Rounded.Album, mixGradients[1]) { vm.play(mixAlbums, { app.library.albumMix() }) } }
                     item { MixTile(mixFavs, stringResource(R.string.mix_favourites_desc), Icons.Rounded.Favorite, mixGradients[2]) { vm.play(mixFavs, { app.library.favouritesMix() }) } }
+                    if (decades.isNotEmpty()) {
+                        item { MixTile(stringResource(R.string.mix_decade), stringResource(R.string.mix_decade_desc), Icons.Rounded.History, mixGradients[3]) { pickDecade = true } }
+                    }
                 }
             }
             // ---- internet radio
             item { SectionHeader(stringResource(R.string.tab_radio), onMore = nav::openRadio) }
             item { org.sinfonier.ui.library.RadioStrip(onOpenAll = nav::openRadio) }
 
-            if (decades.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.mix_decade)) }
-                item { DecadeRow(decades) { d, label -> vm.play(label, { app.library.decadeMix(d) }) } }
-            }
             if (genres.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.home_genres)) }
                 item { GenreRow(genres) { g -> vm.play(g, { app.library.genreMix(g) }) } }
@@ -247,6 +246,13 @@ fun HomeScreen(contentPadding: PaddingValues) {
             albumRow(R.string.home_most_played, mostPlayed, nav::openAlbum)
             albumRow(R.string.home_rediscover, forgotten, nav::openAlbum)
             albumRow(R.string.home_starred, starred, nav::openAlbum)
+        }
+    }
+
+    if (pickDecade) {
+        DecadeSheet(decades, onDismiss = { pickDecade = false }) { d, label ->
+            pickDecade = false
+            vm.play(label, { app.library.decadeMix(d) })
         }
     }
 }
@@ -301,30 +307,44 @@ private fun MixTile(title: String, subtitle: String, icon: ImageVector, colors: 
     }
 }
 
+/** Picker for the decade mix, newest decade first. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DecadeRow(decades: List<YearBucket>, onClick: (Int, String) -> Unit) {
+private fun DecadeSheet(decades: List<YearBucket>, onDismiss: () -> Unit, onPick: (Int, String) -> Unit) {
     val ctx = LocalContext.current
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(decades.sortedByDescending { it.decade }, key = { it.decade }) { d ->
-            val label = ctx.getString(R.string.decade_label, d.decade)
-            val colors = mixGradients[(d.decade / 10) % mixGradients.size]
-            Box(
-                Modifier
-                    .size(width = 120.dp, height = 84.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(Brush.linearGradient(colors))
-                    .clickable { onClick(d.decade, label) }
-                    .padding(12.dp),
-            ) {
-                Text(
-                    "'" + (d.decade % 100).toString().padStart(2, '0'),
-                    style = MaterialTheme.typography.headlineMedium, color = Color.White.copy(alpha = 0.95f),
-                )
-                Text(
-                    pluralStringResource(R.plurals.n_songs, d.count, d.count),
-                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.align(Alignment.BottomStart),
-                )
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Text(
+            stringResource(R.string.mix_decade),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+        )
+        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(decades.sortedByDescending { it.decade }, key = { it.decade }) { d ->
+                val label = ctx.getString(R.string.decade_label, d.decade)
+                val colors = mixGradients[(d.decade / 10) % mixGradients.size]
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(d.decade, label) }
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(52.dp).clip(MaterialTheme.shapes.medium).background(Brush.linearGradient(colors)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "'" + (d.decade % 100).toString().padStart(2, '0'),
+                            style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

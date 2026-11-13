@@ -5,7 +5,7 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 
 ## Funciones
 
-- **Inicio** estilo Symfonium: mix de pistas, mix de álbumes, mix de favoritos, mix por década y por género;
+- **Inicio** estilo Symfonium: mix de pistas, mix de álbumes, mix de favoritos, mix por década (selector de década) y por género;
   álbumes y canciones añadidos recientemente, últimos reproducidos, artistas aleatorios, más escuchados y "redescubre".
 - **Base de datos local (Room) sincronizada con el servidor**: al iniciar sesión, cada 6 h y bajo demanda.
   Toda la navegación y la búsqueda se sirven desde la BD local: instantáneo y con muchas menos peticiones.
