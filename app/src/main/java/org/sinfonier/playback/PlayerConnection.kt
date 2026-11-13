@@ -171,6 +171,8 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
 
     fun next() = withController { seekToNext() }
     fun previous() = withController { seekToPrevious() }
+    /** Always goes to the previous track (never just restarts the current one). */
+    fun previousTrack() = withController { seekToPreviousMediaItem() }
     fun seekTo(ms: Long) = withController { seekTo(ms) }
     fun skipToQueueItem(index: Int) = withController { seekToDefaultPosition(index); play() }
 

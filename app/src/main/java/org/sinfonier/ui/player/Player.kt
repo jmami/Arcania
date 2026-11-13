@@ -1,6 +1,9 @@
 package org.sinfonier.ui.player
 
 import android.os.Build
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -230,7 +233,26 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
     val radio = item.isRadio
-    val artSwipe = rememberTrackSwipeState(item.qid)
+    val nav = org.sinfonier.ui.common.LocalNavActions.current
+    var pickArtist by remember { mutableStateOf(false) }
+    // Every credited artist (OpenSubsonic); falls back to the main one offline.
+    val artists by produceState(
+        listOfNotNull(song.artistId?.let { org.sinfonier.data.api.ArtistRef(it, song.artist.orEmpty()) }),
+        song.id,
+    ) {
+        if (radio) return@produceState
+        trackArtistsCache[song.id]?.let { value = it; return@produceState }
+        runCatching { app.api.song(song.id)?.artists }.getOrNull()
+            ?.filter { it.id.isNotBlank() }?.takeIf { it.isNotEmpty() }
+            ?.let { trackArtistsCache[song.id] = it; value = it }
+    }
+    fun openArtist() {
+        when (artists.size) {
+            0 -> return
+            1 -> { nav.openArtist(artists[0].id); onCollapse() }
+            else -> pickArtist = true
+        }
+    }
 
     // Drag-down-to-dismiss
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -303,29 +325,40 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "art",
                 ) { lyrics ->
-                    if (radio) {
-                        RadioArtwork(item.stationName.orEmpty(), state.isPlaying, dismissModifier, artSwipe, state.hasNext)
-                    } else if (lyrics) {
-                        LyricsView(song, Modifier.fillMaxSize(), onDark)
-                    } else {
-                        Artwork(artwork, state.isPlaying, dismissModifier, artSwipe, state.hasNext)
-                    }
+                    if (lyrics && !radio) LyricsView(song, Modifier.fillMaxSize(), onDark)
+                    else ArtCarousel(state, dismissModifier)
                 }
             }
 
-            // ---- title + favourite
-            Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            // ---- title, artist, album (centred; artist/album open their pages)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(48.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         song.title, style = MaterialTheme.typography.headlineSmall, color = onDark, maxLines = 1,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2500),
                     )
-                    Text(
-                        if (radio) song.artist ?: stringResource(R.string.tab_radio)
-                        else listOfNotNull(song.artist, song.album, song.year?.takeIf { it > 0 }?.toString()).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyLarge, color = onDark.copy(alpha = 0.7f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    if (radio) {
+                        Text(
+                            song.artist ?: stringResource(R.string.tab_radio),
+                            style = MaterialTheme.typography.bodyLarge, color = onDark.copy(alpha = 0.75f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                        )
+                    } else {
+                        song.artist?.let { name ->
+                            LinkText(name, MaterialTheme.typography.titleMedium, onDark.copy(alpha = 0.9f), enabled = artists.isNotEmpty(), onClick = ::openArtist)
+                        }
+                        song.album?.let { album ->
+                            val year = song.year?.takeIf { it > 0 }
+                            LinkText(
+                                if (year != null) "$album · $year" else album,
+                                MaterialTheme.typography.bodyMedium, onDark.copy(alpha = 0.65f),
+                                enabled = song.albumId != null,
+                            ) { song.albumId?.let { nav.openAlbum(it); onCollapse() } }
+                        }
+                    }
                 }
                 if (!radio) IconButton(onClick = { app.setStarred(song.id, !starred) }) {
                     Icon(
@@ -334,7 +367,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         tint = if (starred) primary else onDark,
                         modifier = Modifier.size(28.dp),
                     )
-                }
+                } else Spacer(Modifier.size(48.dp))
             }
 
             Spacer(Modifier.height(12.dp))
@@ -389,12 +422,60 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
             }
-            Spacer(Modifier.height(8.dp))
+            // Keep the controls off the very bottom edge.
+            Spacer(Modifier.height(40.dp))
         }
     }
 
     if (showQueue) QueueSheet(state, onDismiss = { showQueue = false })
     if (showSpeed) SpeedSheet(state.speed, onDismiss = { showSpeed = false })
+    if (pickArtist) ArtistPickerSheet(
+        artists,
+        onDismiss = { pickArtist = false },
+        onPick = { id -> pickArtist = false; nav.openArtist(id); onCollapse() },
+    )
+}
+
+/** Artists of recently shown tracks, so the picker does not refetch them. */
+private val trackArtistsCache = java.util.concurrent.ConcurrentHashMap<String, List<org.sinfonier.data.api.ArtistRef>>()
+
+/** Single line of text that navigates somewhere when tapped. */
+@Composable
+private fun LinkText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** Lets the user choose which of a track's artists to open. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArtistPickerSheet(artists: List<org.sinfonier.data.api.ArtistRef>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                stringResource(R.string.go_to_artist), style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            artists.forEach { a ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPick(a.id) }.padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                    Spacer(Modifier.width(16.dp))
+                    Text(a.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }
 
 private fun formatSpeed(speed: Float) = "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.').let { if ('.' in it) it else "$it.0" } + "×"
@@ -446,36 +527,6 @@ private fun SpeedSheet(speed: Float, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
         }
-    }
-}
-
-@Composable
-private fun Artwork(url: String?, playing: Boolean, gestures: Modifier, swipe: TrackSwipeState, hasNext: Boolean) {
-    val scale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")
-    val player = LocalContext.current.container.player
-    val shadow by animateDpAsState(if (playing) 36.dp else 12.dp, label = "shadow")
-    BoxWithConstraints(
-        Modifier.fillMaxSize().then(gestures).trackSwipe(swipe, hasNext, onNext = player::next, onPrevious = player::previous),
-        contentAlignment = Alignment.Center,
-    ) {
-        val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
-        CoverArt(
-            null,
-            Modifier
-                .size(side)
-                .graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    translationX = swipe.offset.value
-                    rotationZ = swipe.fraction * 8f
-                    alpha = swipe.alpha()
-                }
-                .shadow(shadow, MaterialTheme.shapes.extraLarge)
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { player.togglePlay() }) },
-            url = url,
-            size = 800,
-            shape = MaterialTheme.shapes.extraLarge,
-            placeholder = Icons.Rounded.MusicNote,
-        )
     }
 }
 
@@ -598,46 +649,6 @@ private fun LiveBar(modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.weight(1f))
         Text(formatDuration(position / 1000), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-    }
-}
-
-/** Big station tile shown instead of album art while a radio plays. */
-@Composable
-private fun RadioArtwork(name: String, playing: Boolean, gestures: Modifier, swipe: TrackSwipeState, hasNext: Boolean) {
-    val scale by animateFloatAsState(if (playing) 1f else 0.86f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "art")
-    val player = LocalContext.current.container.player
-    val primary = MaterialTheme.colorScheme.primary
-    val hue = ((name.lowercase().hashCode() and 0x7fffffff) % 360).toFloat()
-    val base = Color.hsl(hue, 0.45f, 0.42f)
-    BoxWithConstraints(
-        Modifier.fillMaxSize().then(gestures).trackSwipe(swipe, hasNext, onNext = player::next, onPrevious = player::previous),
-        contentAlignment = Alignment.Center,
-    ) {
-        val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
-        Box(
-            Modifier
-                .size(side)
-                .graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    translationX = swipe.offset.value
-                    rotationZ = swipe.fraction * 8f
-                    alpha = swipe.alpha()
-                }
-                .shadow(24.dp, MaterialTheme.shapes.extraLarge)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(Brush.linearGradient(listOf(lerp(base, primary, 0.4f), lerp(base, Color.Black, 0.45f))))
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { player.togglePlay() }) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(side * 0.28f))
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    name, style = MaterialTheme.typography.headlineSmall, color = Color.White,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 

@@ -87,57 +87,6 @@ fun RadioScreen(contentPadding: PaddingValues) {
     }
 }
 
-/** Horizontal strip of stations for the Home screen, ending with an "add" tile. */
-@Composable
-fun RadioStrip(onOpenAll: () -> Unit) {
-    val app = LocalContext.current.container
-    val radios by remember { app.radios.stations }.collectAsState(emptyList())
-    val playerState by app.player.state.collectAsState()
-    val label = stringResource(R.string.tab_radio)
-    val playingId = playerState.current?.mediaId?.takeIf { it.startsWith(RADIO_ID_PREFIX) }?.removePrefix(RADIO_ID_PREFIX)
-    androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        items(radios.size, key = { radios[it].station.id }) { i ->
-            val radio = radios[i]
-            Column(
-                Modifier.width(104.dp).clip(MaterialTheme.shapes.medium)
-                    .clickable { app.player.playRadio(radios.map { it.station }, i, label) },
-            ) {
-                StationLogo(radio.station.name, playing = radio.station.id == playingId, size = 104.dp)
-                Text(
-                    radio.station.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-                )
-            }
-        }
-        item(key = "add") {
-            Column(Modifier.width(104.dp).clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenAll)) {
-                Box(
-                    Modifier.size(104.dp).clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        if (radios.isEmpty()) Icons.Rounded.Add else Icons.Rounded.Radio, null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp),
-                    )
-                }
-                Text(
-                    stringResource(if (radios.isEmpty()) R.string.radio_add else R.string.see_all),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
-                )
-            }
-        }
-    }
-}
-
 /** Internet radio stations: the server's plus the ones added on this device. */
 @Composable
 fun RadioTab(bottom: Dp) {

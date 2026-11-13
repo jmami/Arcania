@@ -194,6 +194,5 @@
     <string name="included_in_mixes">Incluida en los mix</string>
     <string name="excluded_from_mixes">Excluida de los mix</string>
     <string name="mixes_and_autoplay">Mix y continuación automática de la cola</string>
-    <string name="see_all">Ver todo</string>
     <string name="mix_decade_desc">Elige una década</string>
 </resources>

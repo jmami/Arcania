@@ -45,6 +45,7 @@ data class SubsonicResponse(
     val lyrics: PlainLyrics? = null,
     val internetRadioStations: InternetRadioStations? = null,
     val user: SubsonicUser? = null,
+    val song: Song? = null,
 )
 
 @Serializable
@@ -106,9 +107,17 @@ data class Song(
     val size: Long? = null,
     val created: String? = null,
     val played: String? = null,
+    /** OpenSubsonic: every artist credited on the track (may be several). */
+    val artists: List<ArtistRef>? = null,
 ) {
     val isStarred get() = starred != null
 }
+
+@Serializable
+data class ArtistRef(
+    @Serializable(with = FlexibleStringSerializer::class) val id: String,
+    val name: String = "",
+)
 
 @Serializable
 data class Album(

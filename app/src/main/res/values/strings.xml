@@ -195,6 +195,5 @@
     <string name="included_in_mixes">Included in mixes</string>
     <string name="excluded_from_mixes">Excluded from mixes</string>
     <string name="mixes_and_autoplay">Mixes and automatic queue continuation</string>
-    <string name="see_all">See all</string>
     <string name="mix_decade_desc">Pick a decade</string>
 </resources>

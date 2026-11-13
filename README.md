@@ -20,6 +20,9 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - **Búsqueda** de artistas, álbumes y canciones.
 - **Reproducción en segundo plano** con Media3 (notificación, pantalla de bloqueo, auriculares/Bluetooth, foco de audio).
 - Play/pausa, siguiente, anterior, **aleatorio** y **repetición** (todo / una).
+- **Reproductor**: desliza la carátula para cambiar de canción (la siguiente/anterior entra mientras sale la actual).
+  Título, artista y álbum (con año) centrados; toca el artista o el álbum para abrirlos; si hay varios artistas
+  (OpenSubsonic `artists`) se elige en un panel.
 - **Cola**: ver lo que viene, reordenar arrastrando, quitar, saltar, vaciar; *reproducir siguiente* y *añadir a la cola*
   (respetando el orden aleatorio).
 - **Letras** sincronizadas (OpenSubsonic `getLyricsBySongId`) con auto-scroll y toque para saltar; respaldo a letras simples / LRC.
@@ -35,7 +38,7 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - **Idioma**: español, inglés o el del sistema.
 - **Excluir canciones de los mix**: interruptor en el menú de cada canción; las excluidas no aparecen en los mix
   ni en la continuación automática de la cola (se guarda en el dispositivo).
-- **Radios por internet** (Inicio → Radio, o Biblioteca → Radio): las emisoras de Navidrome y las tuyas. Muestra la canción que suena
+- **Radios por internet** (Biblioteca → Radio): las emisoras de Navidrome y las tuyas. Muestra la canción que suena
   (metadatos ICY), admite streams directos, listas .pls/.m3u y HLS, y no pasa por la caché. Los administradores
   crean, editan y borran emisoras en el servidor (en cola si no hay red); el resto de usuarios las guarda en el dispositivo.
 

@@ -128,6 +128,8 @@ class SubsonicClient(
     suspend fun album(id: String): AlbumWithSongs =
         call("getAlbum") { p("id", id) }.album ?: throw SubsonicException(70, "Album not found")
 
+    suspend fun song(id: String): Song? = call("getSong") { p("id", id) }.song
+
     suspend fun artists(): List<Artist> =
         call("getArtists", withFolders = true).artists?.index.orEmpty().flatMap { it.artist }
 

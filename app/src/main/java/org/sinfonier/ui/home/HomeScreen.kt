@@ -213,9 +213,6 @@ fun HomeScreen(contentPadding: PaddingValues) {
                     }
                 }
             }
-            // ---- internet radio
-            item { SectionHeader(stringResource(R.string.tab_radio), onMore = nav::openRadio) }
-            item { org.sinfonier.ui.library.RadioStrip(onOpenAll = nav::openRadio) }
 
             if (genres.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.home_genres)) }
