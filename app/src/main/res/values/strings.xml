@@ -151,4 +151,22 @@
         <item quantity="one">%1$d album</item>
         <item quantity="other">%1$d albums</item>
     </plurals>
+    <string name="no_results_filtered">Nothing found in the selected libraries</string>
+    <string name="search_all_libraries">Search all libraries</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="reset">Reset</string>
+    <string name="settings_language">Language</string>
+    <string name="language_system">System</string>
+    <string name="accent">Accent colour</string>
+    <string name="accent_artwork">Artwork</string>
+    <string name="accent_system">Material You</string>
+    <string name="accent_custom">Custom</string>
+    <string name="pure_black">Pure black</string>
+    <string name="pure_black_desc">Black background for OLED screens</string>
+    <string name="prefetch">Preload upcoming songs</string>
+    <string name="prefetch_desc">Songs from the queue cached ahead of time</string>
+    <string name="cache_size">Cache size</string>
+    <string name="cache_size_desc">Applies after restarting the app</string>
+    <string name="off">Off</string>
 </resources>

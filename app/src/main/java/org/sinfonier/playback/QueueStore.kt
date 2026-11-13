@@ -16,6 +16,8 @@ data class SavedQueue(
     val positionMs: Long,
     val shuffle: Boolean,
     val repeatMode: Int,
+    /** When shuffled: the pre-shuffle order, as positions in [songs]. */
+    val original: List<Int>? = null,
 )
 
 /** Persists the play queue so it survives the process being killed. */

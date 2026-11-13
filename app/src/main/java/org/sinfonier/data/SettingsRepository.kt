@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
@@ -31,6 +32,9 @@ data class ServerCredentials(
 
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
+/** Where the accent colour comes from. */
+enum class AccentMode { ARTWORK, SYSTEM, CUSTOM }
+
 data class AppSettings(
     val credentials: ServerCredentials? = null,
     /** Empty set means "all libraries". */
@@ -44,6 +48,15 @@ data class AppSettings(
     /** Append similar songs when the queue runs out. */
     val autoplay: Boolean = true,
     val lastSync: Long = 0,
+    val accentMode: AccentMode = AccentMode.ARTWORK,
+    val accentColor: Int = 0xFF8B6DFF.toInt(),
+    /** True black background for OLED screens (dark theme only). */
+    val pureBlack: Boolean = false,
+    /** How many upcoming queue songs are cached ahead of time (0 = off). */
+    val prefetchCount: Int = 2,
+    /** Streaming cache size in MB; applied on the next app start. */
+    val cacheSizeMb: Int = 1024,
+    val playbackSpeed: Float = 1f,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -60,16 +73,32 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val offline = booleanPreferencesKey("offline_mode")
         val autoplay = booleanPreferencesKey("autoplay")
         val lastSync = androidx.datastore.preferences.core.longPreferencesKey("last_sync")
+        /** URL, user, token and salt encrypted together with [CryptoBox]. */
+        val credentials = stringPreferencesKey("credentials_enc")
+        val accentMode = stringPreferencesKey("accent_mode")
+        val accentColor = intPreferencesKey("accent_color")
+        val pureBlack = booleanPreferencesKey("pure_black")
+        val prefetch = intPreferencesKey("prefetch_count")
+        val cacheSize = intPreferencesKey("cache_size_mb")
+        val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
+    }
+
+    private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
+
+    private fun decode(value: String): ServerCredentials? =
+        CryptoBox.decrypt(value)?.split("\n")?.takeIf { it.size == 4 }?.let { ServerCredentials(it[0], it[1], it[2], it[3]) }
+
+    /** Credentials written by older versions in clear text. */
+    private fun Preferences.legacyCredentials(): ServerCredentials? {
+        val url = this[Keys.url] ?: return null
+        val user = this[Keys.user] ?: return null
+        val token = this[Keys.token] ?: return null
+        val salt = this[Keys.salt] ?: return null
+        return ServerCredentials(url, user, token, salt)
     }
 
     private fun Preferences.toSettings(): AppSettings {
-        val url = this[Keys.url]
-        val user = this[Keys.user]
-        val token = this[Keys.token]
-        val salt = this[Keys.salt]
-        val creds = if (url != null && user != null && token != null && salt != null) {
-            ServerCredentials(url, user, token, salt)
-        } else null
+        val creds = this[Keys.credentials]?.let { decode(it) } ?: legacyCredentials()
         return AppSettings(
             credentials = creds,
             selectedFolders = this[Keys.folders] ?: emptySet(),
@@ -79,6 +108,13 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             offlineMode = this[Keys.offline] ?: false,
             autoplay = this[Keys.autoplay] ?: true,
             lastSync = this[Keys.lastSync] ?: 0,
+            accentMode = this[Keys.accentMode]?.let { runCatching { AccentMode.valueOf(it) }.getOrNull() }
+                ?: if (this[Keys.dynamic] == false) AccentMode.CUSTOM else AccentMode.ARTWORK,
+            accentColor = this[Keys.accentColor] ?: 0xFF8B6DFF.toInt(),
+            pureBlack = this[Keys.pureBlack] ?: false,
+            prefetchCount = this[Keys.prefetch] ?: 2,
+            cacheSizeMb = this[Keys.cacheSize] ?: 1024,
+            playbackSpeed = this[Keys.speed] ?: 1f,
         )
     }
 
@@ -93,17 +129,27 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     suspend fun saveCredentials(creds: ServerCredentials) {
         context.dataStore.edit {
-            it[Keys.url] = creds.baseUrl
-            it[Keys.user] = creds.username
-            it[Keys.token] = creds.token
-            it[Keys.salt] = creds.salt
+            it[Keys.credentials] = encode(creds)
+            it.remove(Keys.url); it.remove(Keys.user); it.remove(Keys.token); it.remove(Keys.salt)
             it.remove(Keys.folders)
+        }
+    }
+
+    init {
+        // One-time migration: encrypt credentials stored in clear text by older builds.
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                val legacy = prefs.legacyCredentials() ?: return@edit
+                prefs[Keys.credentials] = encode(legacy)
+                prefs.remove(Keys.url); prefs.remove(Keys.user); prefs.remove(Keys.token); prefs.remove(Keys.salt)
+            }
         }
     }
 
     suspend fun logout() {
         context.dataStore.edit {
             it.remove(Keys.url); it.remove(Keys.user); it.remove(Keys.token); it.remove(Keys.salt)
+            it.remove(Keys.credentials)
             it.remove(Keys.folders)
             it.remove(Keys.lastSync)
             it.remove(Keys.offline)
@@ -118,5 +164,11 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setDynamicColor(enabled: Boolean) = context.dataStore.edit { it[Keys.dynamic] = enabled }
     suspend fun setOfflineMode(enabled: Boolean) = context.dataStore.edit { it[Keys.offline] = enabled }
     suspend fun setAutoplay(enabled: Boolean) = context.dataStore.edit { it[Keys.autoplay] = enabled }
+    suspend fun setAccentMode(mode: AccentMode) = context.dataStore.edit { it[Keys.accentMode] = mode.name }
+    suspend fun setAccentColor(color: Int) = context.dataStore.edit { it[Keys.accentColor] = color }
+    suspend fun setPureBlack(enabled: Boolean) = context.dataStore.edit { it[Keys.pureBlack] = enabled }
+    suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
+    suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
+    suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
 }

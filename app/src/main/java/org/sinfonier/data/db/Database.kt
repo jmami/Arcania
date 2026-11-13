@@ -10,6 +10,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.sqlite.execSQL
 import kotlinx.coroutines.flow.Flow
 
 /*
@@ -42,6 +43,7 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :id") suspend fun get(id: String): SongEntity?
     @Query("SELECT * FROM songs WHERE id IN (:ids)") suspend fun byIds(ids: List<String>): List<SongEntity>
     @Query("SELECT COUNT(*) FROM songs") fun count(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM songs WHERE search = ''") suspend fun countUnindexed(): Int
 
     @Query("SELECT * FROM songs WHERE albumId = :albumId ORDER BY discNumber, track, title")
     fun byAlbum(albumId: String): Flow<List<SongEntity>>
@@ -80,8 +82,8 @@ interface SongDao {
     suspend fun allByArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): List<SongEntity>
 
     @Query(
-        "SELECT * FROM songs s WHERE (title LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%' OR album LIKE '%' || :q || '%') " +
-            "AND $SONG_FILTER ORDER BY (title LIKE :q || '%') DESC, title COLLATE NOCASE LIMIT :limit"
+        "SELECT * FROM songs s WHERE s.search LIKE '%' || :q || '%' " +
+            "AND $SONG_FILTER ORDER BY (s.search LIKE :q || '%') DESC, title COLLATE NOCASE LIMIT :limit"
     )
     fun search(q: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<SongEntity>>
 
@@ -136,7 +138,7 @@ interface AlbumDao {
     @Query("SELECT * FROM albums a WHERE a.artistId = :artistId AND $ALBUM_FILTER ORDER BY year DESC")
     fun byArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): Flow<List<AlbumEntity>>
 
-    @Query("SELECT * FROM albums a WHERE (name LIKE '%' || :q || '%' OR artist LIKE '%' || :q || '%') AND $ALBUM_FILTER ORDER BY name COLLATE NOCASE LIMIT :limit")
+    @Query("SELECT * FROM albums a WHERE a.search LIKE '%' || :q || '%' AND $ALBUM_FILTER ORDER BY name COLLATE NOCASE LIMIT :limit")
     fun search(q: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<AlbumEntity>>
 
     @Query("UPDATE albums SET played = :time, playCount = playCount + 1 WHERE id = :id")
@@ -163,7 +165,7 @@ interface ArtistDao {
     @Query("SELECT * FROM artists ar WHERE ar.starred AND $ARTIST_FILTER ORDER BY name COLLATE NOCASE")
     fun starred(allFolders: Boolean, folders: Collection<String>, offline: Boolean): Flow<List<ArtistEntity>>
 
-    @Query("SELECT * FROM artists ar WHERE name LIKE '%' || :q || '%' AND $ARTIST_FILTER ORDER BY name COLLATE NOCASE LIMIT :limit")
+    @Query("SELECT * FROM artists ar WHERE ar.search LIKE '%' || :q || '%' AND $ARTIST_FILTER ORDER BY name COLLATE NOCASE LIMIT :limit")
     fun search(q: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<ArtistEntity>>
 
     @Query("UPDATE artists SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
@@ -229,13 +231,22 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY name") fun all(): Flow<List<FolderEntity>>
 }
 
+/** v2 adds accent-free search keys; they are filled by the next sync. */
+val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.SQLiteConnection) {
+        for (table in listOf("songs", "albums", "artists")) {
+            db.execSQL("ALTER TABLE $table ADD COLUMN search TEXT NOT NULL DEFAULT ''")
+        }
+    }
+}
+
 @Database(
     entities = [
         FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class,
         ArtistFolderEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
         DownloadEntity::class, PendingActionEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class SinfonierDatabase : RoomDatabase() {
@@ -250,6 +261,7 @@ abstract class SinfonierDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): SinfonierDatabase =
             Room.databaseBuilder(context, SinfonierDatabase::class.java, "library.db")
+                .addMigrations(MIGRATION_1_2)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

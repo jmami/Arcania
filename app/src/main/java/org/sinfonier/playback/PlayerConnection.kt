@@ -28,7 +28,7 @@ data class QueueEntry(
     /** Index in the underlying (unshuffled) playlist. */
     val index: Int,
     val item: MediaItem,
-    /** Stable key for lists: media id + occurrence, survives reordering. */
+    /** Stable key for lists (the entry's queue id), survives reordering. */
     val key: String,
 )
 
@@ -46,6 +46,7 @@ data class PlayerState(
     val queuePosition: Int = -1,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
+    val speed: Float = 1f,
 ) {
     val hasMedia get() = current != null
 }
@@ -107,12 +108,14 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         val c = controller.value ?: return
         val timeline = c.currentTimeline
         val shuffle = c.shuffleModeEnabled
-        val order = playOrder(timeline, shuffle)
+        // Shuffle reorders the queue itself, so the physical order is the play order.
+        val order = playOrder(timeline, false)
         val seen = HashMap<String, Int>()
         val queue = order.map { idx ->
             val item = c.getMediaItemAt(idx)
-            val n = seen.merge(item.mediaId, 1, Int::plus)!!
-            QueueEntry(idx, item, "${item.mediaId}#$n")
+            // Queue ids are unique; the counter only guards against items without one.
+            val n = seen.merge(item.qid, 1, Int::plus)!!
+            QueueEntry(idx, item, if (n == 1) item.qid else "${item.qid}#$n")
         }
         val currentIndex = c.currentMediaItemIndex
         _state.value = PlayerState(
@@ -129,6 +132,7 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
             queuePosition = queue.indexOfFirst { it.index == currentIndex },
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
+            speed = c.playbackParameters.speed,
         )
     }
 
@@ -185,9 +189,10 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         val items = songs.map { it.toMediaItem(api) }
         _source.value = source
         withController {
-            shuffleModeEnabled = shuffle
             val start = if (shuffle && startIndex == 0) items.indices.random() else startIndex
             setMediaItems(items, start.coerceIn(0, items.lastIndex), 0)
+            // Applied after the new queue so the service shuffles (or restores) this one.
+            shuffleModeEnabled = shuffle
             prepare()
             play()
         }
@@ -215,13 +220,29 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
 
     fun clearUpcoming() = withController {
         val cur = currentMediaItemIndex
-        if (shuffleModeEnabled) {
-            val upcoming = _state.value.queue.drop(_state.value.queuePosition + 1).map { it.index }
-            upcoming.sortedDescending().forEach { removeMediaItem(it) }
-        } else if (cur + 1 < mediaItemCount) {
-            removeMediaItems(cur + 1, mediaItemCount)
-        }
+        if (cur + 1 < mediaItemCount) removeMediaItems(cur + 1, mediaItemCount)
     }
+
+    private fun Player.indexOfQid(qid: String): Int =
+        (0 until mediaItemCount).firstOrNull { getMediaItemAt(it).qid == qid } ?: -1
+
+    /**
+     * Moves a queued entry so it plays right after the current song. Entries are
+     * looked up by queue id at call time, so a repeated gesture is harmless.
+     */
+    fun playNextFromQueue(qid: String) = withController {
+        val index = indexOfQid(qid)
+        val cur = currentMediaItemIndex
+        if (index < 0 || index == cur || index == cur + 1) return@withController
+        moveMediaItem(index, if (index < cur) cur else cur + 1)
+    }
+
+    fun removeFromQueue(qid: String) = withController {
+        val index = indexOfQid(qid)
+        if (index >= 0 && index != currentMediaItemIndex) removeMediaItem(index)
+    }
+
+    fun setSpeed(speed: Float) = withController { setPlaybackSpeed(speed) }
 
     fun stopAndClear() = withController {
         stop()

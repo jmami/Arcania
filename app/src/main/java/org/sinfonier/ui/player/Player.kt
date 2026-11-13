@@ -68,6 +68,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,6 +114,7 @@ import org.sinfonier.container
 import org.sinfonier.data.api.Song
 import org.sinfonier.playback.PlayerState
 import org.sinfonier.playback.QueueEntry
+import org.sinfonier.playback.qid
 import org.sinfonier.playback.toSong
 import org.sinfonier.ui.common.LocalSongMenu
 import org.sinfonier.ui.common.formatDuration
@@ -222,6 +228,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     val menu = LocalSongMenu.current
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
+    var showSpeed by rememberSaveable { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
 
@@ -311,7 +318,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2500),
                     )
                     Text(
-                        listOfNotNull(song.artist, song.album).joinToString(" · "),
+                        listOfNotNull(song.artist, song.album, song.year?.takeIf { it > 0 }?.toString()).joinToString(" · "),
                         style = MaterialTheme.typography.bodyLarge, color = onDark.copy(alpha = 0.7f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -367,7 +374,11 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
             ) {
                 PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
                 Spacer(Modifier.weight(1f))
-                FormatBadge(song)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    FormatBadge(song)
+                    Spacer(Modifier.height(6.dp))
+                    SpeedChip(state.speed) { showSpeed = true }
+                }
                 Spacer(Modifier.weight(1f))
                 PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
             }
@@ -376,6 +387,59 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     }
 
     if (showQueue) QueueSheet(state, onDismiss = { showQueue = false })
+    if (showSpeed) SpeedSheet(state.speed, onDismiss = { showSpeed = false })
+}
+
+private fun formatSpeed(speed: Float) = "%.2f".format(java.util.Locale.ROOT, speed).trimEnd('0').trimEnd('.').let { if ('.' in it) it else "$it.0" } + "×"
+
+@Composable
+private fun SpeedChip(speed: Float, onClick: () -> Unit) {
+    val changed = kotlin.math.abs(speed - 1f) > 0.001f
+    Text(
+        formatSpeed(speed),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = if (changed) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.7f),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (changed) 0.16f else 0.08f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+    )
+}
+
+/** Playback speed (handy for podcasts and audiobooks); remembered across sessions. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedSheet(speed: Float, onDismiss: () -> Unit) {
+    val player = LocalContext.current.container.player
+    var value by remember { mutableFloatStateOf(speed) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.playback_speed), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(formatSpeed(value), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            androidx.compose.material3.Slider(
+                value = value,
+                onValueChange = { value = (it * 20).roundToInt() / 20f },
+                onValueChangeFinished = { player.setSpeed(value) },
+                valueRange = 0.5f..2.5f,
+                steps = 39,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { preset ->
+                    androidx.compose.material3.FilterChip(
+                        selected = kotlin.math.abs(value - preset) < 0.001f,
+                        onClick = { value = preset; player.setSpeed(preset) },
+                        label = { Text(formatSpeed(preset)) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }
 
 @Composable
@@ -571,34 +635,88 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
             }
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 items(local, key = { it.key }) { entry ->
-                    ReorderableItem(reorder, key = entry.key, enabled = !state.shuffle) { isDragging ->
-                        val position = local.indexOf(entry)
-                        QueueRow(
-                            entry = entry,
-                            isCurrent = entry.index == state.currentIndex,
-                            played = position < state.queuePosition,
-                            isPlaying = state.isPlaying,
-                            elevated = isDragging,
-                            canDrag = !state.shuffle,
-                            onClick = { player.skipToQueueItem(entry.index) },
-                            onRemove = { player.removeFromQueue(entry.index) },
-                            handle = {
-                                Modifier.draggableHandle(
-                                    onDragStarted = { dragging = true; dragFrom = local.indexOf(entry) },
-                                    onDragStopped = {
-                                        val to = local.indexOf(entry)
-                                        if (dragFrom >= 0 && to >= 0) player.moveQueueItem(dragFrom, to)
-                                        dragging = false
-                                        dragFrom = -1
-                                    },
-                                )
-                            },
-                        )
+                    ReorderableItem(reorder, key = entry.key) { isDragging ->
+                        val position = local.indexOfFirst { it.key == entry.key }
+                        val isCurrent = entry.index == state.currentIndex
+                        QueueSwipe(
+                            enabled = !isCurrent && !isDragging,
+                            onPlayNext = { player.playNextFromQueue(entry.item.qid) },
+                            onRemove = { player.removeFromQueue(entry.item.qid) },
+                        ) {
+                            QueueRow(
+                                entry = entry,
+                                isCurrent = isCurrent,
+                                played = position < state.queuePosition,
+                                isPlaying = state.isPlaying,
+                                elevated = isDragging,
+                                canDrag = true,
+                                onClick = { player.skipToQueueItem(entry.index) },
+                                onRemove = { player.removeFromQueue(entry.item.qid) },
+                                handle = {
+                                    Modifier.draggableHandle(
+                                        onDragStarted = { dragging = true; dragFrom = local.indexOfFirst { it.key == entry.key } },
+                                        onDragStopped = {
+                                            val to = local.indexOfFirst { it.key == entry.key }
+                                            if (dragFrom >= 0 && to >= 0) player.moveQueueItem(dragFrom, to)
+                                            dragging = false
+                                            dragFrom = -1
+                                        },
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Swipe right: play next. Swipe left: remove from the queue. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSwipe(
+    enabled: Boolean,
+    onPlayNext: () -> Unit,
+    onRemove: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    // The row is keyed by queue id and survives reorders: always call the latest callbacks.
+    val playNext by androidx.compose.runtime.rememberUpdatedState(onPlayNext)
+    val remove by androidx.compose.runtime.rememberUpdatedState(onRemove)
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> { playNext(); false }
+                SwipeToDismissBoxValue.EndToStart -> { remove(); true }
+                SwipeToDismissBoxValue.Settled -> true
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        gesturesEnabled = enabled,
+        backgroundContent = {
+            val direction = state.dismissDirection
+            val (color, icon, align) = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> Triple(MaterialTheme.colorScheme.primaryContainer, Icons.Rounded.PlaylistPlay, Alignment.CenterStart)
+                SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.errorContainer, Icons.Rounded.DeleteOutline, Alignment.CenterEnd)
+                else -> Triple(Color.Transparent, null, Alignment.Center)
+            }
+            Box(Modifier.fillMaxSize().background(color).padding(horizontal = 24.dp), contentAlignment = align) {
+                if (icon != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(if (direction == SwipeToDismissBoxValue.StartToEnd) R.string.play_next else R.string.remove_from_queue),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
+        },
+    ) { content() }
 }
 
 @Composable

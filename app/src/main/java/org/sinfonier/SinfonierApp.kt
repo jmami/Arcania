@@ -44,6 +44,10 @@ class SinfonierApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
         private set
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(org.sinfonier.ui.common.AppLocale.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
@@ -88,7 +92,7 @@ class AppContainer(val context: Context) {
     val mediaCache: SimpleCache by lazy {
         SimpleCache(
             File(context.cacheDir, "media"),
-            LeastRecentlyUsedCacheEvictor(1024L * 1024 * 1024),
+            LeastRecentlyUsedCacheEvictor(settings.current.cacheSizeMb.toLong() * 1024 * 1024),
             StandaloneDatabaseProvider(context),
         )
     }
@@ -108,7 +112,8 @@ class AppContainer(val context: Context) {
                 if (creds != null) {
                     SyncManager.schedule(context)
                     // Full sync on login, and at start-up if the last one is more than an hour old.
-                    if (System.currentTimeMillis() - settings.current.lastSync > 3600_000L) {
+                    val stale = System.currentTimeMillis() - settings.current.lastSync > 3600_000L
+                    if (stale || db.songs().countUnindexed() > 0) {
                         appScope.launch(Dispatchers.IO) { sync.sync() }
                     }
                 } else {

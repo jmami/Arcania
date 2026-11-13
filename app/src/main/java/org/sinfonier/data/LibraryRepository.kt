@@ -112,9 +112,9 @@ class LibraryRepository(
 
     // ------------------------------------------------------------------ search
 
-    fun searchSongs(q: String) = filtered { f -> db.songs().search(q, f.all, f.folders, f.offline, 50) }.map { l -> l.map { it.toSong() } }
-    fun searchAlbums(q: String) = filtered { f -> db.albums().search(q, f.all, f.folders, f.offline, 30) }.map { l -> l.map { it.toAlbum() } }
-    fun searchArtists(q: String) = filtered { f -> db.artists().search(q, f.all, f.folders, f.offline, 20) }.map { l -> l.map { it.toArtist() } }
+    fun searchSongs(q: String) = filtered { f -> db.songs().search(org.sinfonier.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 50) }.map { l -> l.map { it.toSong() } }
+    fun searchAlbums(q: String) = filtered { f -> db.albums().search(org.sinfonier.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 30) }.map { l -> l.map { it.toAlbum() } }
+    fun searchArtists(q: String) = filtered { f -> db.artists().search(org.sinfonier.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 20) }.map { l -> l.map { it.toArtist() } }
 
     // ------------------------------------------------------------------ mixes
 

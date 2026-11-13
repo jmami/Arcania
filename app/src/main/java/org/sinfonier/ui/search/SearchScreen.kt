@@ -116,6 +116,12 @@ fun SearchScreen(contentPadding: PaddingValues) {
                 .fillMaxWidth()
                 .focusRequester(focus),
         )
+        // The library filter also applies to search: make it visible here.
+        val app = LocalContext.current.container
+        val filter by app.library.filter.collectAsState()
+        if (!filter.all) {
+            org.sinfonier.ui.library.LibraryChip(Modifier.padding(start = 16.dp, bottom = 4.dp))
+        }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
 
         val result = state.result
@@ -123,7 +129,16 @@ fun SearchScreen(contentPadding: PaddingValues) {
             query.isBlank() -> MessageBox(stringResource(R.string.search_empty), Icons.Rounded.Search)
             result == null -> Unit
             result.song.isEmpty() && result.album.isEmpty() && result.artist.isEmpty() ->
-                MessageBox(stringResource(R.string.no_results), Icons.Rounded.SearchOff)
+                MessageBox(
+                    stringResource(if (filter.all) R.string.no_results else R.string.no_results_filtered),
+                    Icons.Rounded.SearchOff,
+                ) {
+                    if (!filter.all) {
+                        androidx.compose.material3.FilledTonalButton(onClick = {
+                            app.appScope.launch { app.settings.setSelectedFolders(emptySet()) }
+                        }) { Text(stringResource(R.string.search_all_libraries)) }
+                    }
+                }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)) {
                 if (result.artist.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.artists)) }

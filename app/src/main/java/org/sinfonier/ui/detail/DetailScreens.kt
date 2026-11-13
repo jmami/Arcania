@@ -118,7 +118,7 @@ import org.sinfonier.ui.theme.SinfonierTheme
 @Composable
 private fun TintedByArtwork(coverArt: String?, content: @Composable () -> Unit) {
     val color = rememberArtworkColor(coverUrl(coverArt, 800))
-    SinfonierTheme(dark = LocalIsDark.current, accent = color ?: MaterialTheme.colorScheme.primary) {
+    SinfonierTheme(dark = LocalIsDark.current, accent = color ?: MaterialTheme.colorScheme.primary, pureBlack = org.sinfonier.ui.theme.LocalPureBlack.current) {
         Surface(color = MaterialTheme.colorScheme.background) { content() }
     }
 }

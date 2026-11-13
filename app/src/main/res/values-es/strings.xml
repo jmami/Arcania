@@ -150,4 +150,22 @@
         <item quantity="one">%1$d álbum</item>
         <item quantity="other">%1$d álbumes</item>
     </plurals>
+    <string name="no_results_filtered">No hay resultados en las bibliotecas seleccionadas</string>
+    <string name="search_all_libraries">Buscar en todas las bibliotecas</string>
+    <string name="remove_from_queue">Quitar de la cola</string>
+    <string name="playback_speed">Velocidad de reproducción</string>
+    <string name="reset">Restablecer</string>
+    <string name="settings_language">Idioma</string>
+    <string name="language_system">Sistema</string>
+    <string name="accent">Color de acento</string>
+    <string name="accent_artwork">Carátula</string>
+    <string name="accent_system">Material You</string>
+    <string name="accent_custom">Personalizado</string>
+    <string name="pure_black">Negro puro</string>
+    <string name="pure_black_desc">Fondo negro para pantallas OLED</string>
+    <string name="prefetch">Precargar próximas canciones</string>
+    <string name="prefetch_desc">Canciones de la cola que se guardan en caché por adelantado</string>
+    <string name="cache_size">Tamaño de caché</string>
+    <string name="cache_size_desc">Se aplica al reiniciar la app</string>
+    <string name="off">No</string>
 </resources>

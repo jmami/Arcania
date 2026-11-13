@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,7 +59,18 @@ import kotlinx.coroutines.withContext
 import org.sinfonier.BuildConfig
 import org.sinfonier.R
 import org.sinfonier.container
+import org.sinfonier.data.AccentMode
 import org.sinfonier.data.ThemeMode
+import org.sinfonier.ui.theme.AccentPresets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Language
 import org.sinfonier.ui.common.LocalNavActions
 import org.sinfonier.ui.library.LibraryChip
 
@@ -169,22 +181,68 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                     ) { Text(stringResource(label)) }
                 }
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { app.appScope.launch { app.settings.setDynamicColor(!settings.dynamicColor) } }
-                    .padding(start = 56.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_dynamic), style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(R.string.settings_dynamic_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // Accent colour source
+            Text(
+                stringResource(R.string.accent), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 6.dp),
+            )
+            val accents = buildList {
+                add(AccentMode.ARTWORK to R.string.accent_artwork)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(AccentMode.SYSTEM to R.string.accent_system)
+                add(AccentMode.CUSTOM to R.string.accent_custom)
+            }
+            SingleChoiceSegmentedButtonRow(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp).fillMaxWidth()) {
+                accents.forEachIndexed { i, (mode, label) ->
+                    SegmentedButton(
+                        selected = settings.accentMode == mode,
+                        onClick = { app.appScope.launch { app.settings.setAccentMode(mode) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, accents.size),
+                    ) { Text(stringResource(label), maxLines = 1) }
                 }
-                Switch(settings.dynamicColor, { v -> app.appScope.launch { app.settings.setDynamicColor(v) } })
+            }
+            if (settings.accentMode == AccentMode.CUSTOM) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 56.dp, end = 16.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    items(AccentPresets.size) { i ->
+                        val c = AccentPresets[i]
+                        val selected = settings.accentColor == c
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(Color(c))
+                                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                .clickable { app.appScope.launch { app.settings.setAccentColor(c) } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+            SwitchItem(
+                Icons.Rounded.Contrast, stringResource(R.string.pure_black), stringResource(R.string.pure_black_desc),
+                settings.pureBlack,
+            ) { v -> app.appScope.launch { app.settings.setPureBlack(v) } }
+        }
+
+        Group {
+            Item(Icons.Rounded.Language, stringResource(R.string.settings_language), null)
+            val activity = context as? android.app.Activity
+            val current = org.sinfonier.ui.common.AppLocale.get(context)
+            val labels = mapOf("" to stringResource(R.string.language_system), "es" to "Español", "en" to "English")
+            SingleChoiceSegmentedButtonRow(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth()) {
+                org.sinfonier.ui.common.AppLocale.supported.forEachIndexed { i, lang ->
+                    SegmentedButton(
+                        selected = current == lang,
+                        onClick = { if (activity != null && current != lang) org.sinfonier.ui.common.AppLocale.set(activity, lang) },
+                        shape = SegmentedButtonDefaults.itemShape(i, org.sinfonier.ui.common.AppLocale.supported.size),
+                    ) { Text(labels.getValue(lang), maxLines = 1) }
+                }
             }
         }
 
@@ -202,6 +260,19 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                     cacheBytes = withContext(Dispatchers.IO) { app.mediaCache.cacheSpace }
                 }
             }
+            ChipSetting(
+                stringResource(R.string.cache_size), stringResource(R.string.cache_size_desc),
+                listOf(256, 512, 1024, 2048, 4096), settings.cacheSizeMb,
+                label = { if (it >= 1024) "${it / 1024} GB" else "$it MB" },
+            ) { v -> app.appScope.launch { app.settings.setCacheSizeMb(v) } }
+            ChipSetting(
+                stringResource(R.string.prefetch), stringResource(R.string.prefetch_desc),
+                listOf(0, 1, 2, 3, 5, 10), settings.prefetchCount,
+                label = { if (it == 0) context.getString(R.string.off) else "$it" },
+            ) { v -> app.appScope.launch { app.settings.setPrefetchCount(v) } }
+        }
+
+        Group {
             Item(Icons.Rounded.Info, stringResource(R.string.about), stringResource(R.string.about_desc) + "\nv" + BuildConfig.VERSION_NAME)
         }
 
@@ -209,6 +280,22 @@ fun SettingsScreen(contentPadding: PaddingValues) {
             Item(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.logout), null, tint = MaterialTheme.colorScheme.error) {
                 app.player.stopAndClear()
                 app.appScope.launch { app.settings.logout() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipSetting(title: String, subtitle: String, options: List<Int>, selected: Int, label: (Int) -> String, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { o ->
+                FilterChip(selected = selected == o, onClick = { onSelect(o) }, label = { Text(label(o), maxLines = 1) })
             }
         }
     }

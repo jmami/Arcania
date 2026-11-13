@@ -24,8 +24,15 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
   (respetando el orden aleatorio).
 - **Letras** sincronizadas (OpenSubsonic `getLyricsBySongId`) con auto-scroll y toque para saltar; respaldo a letras simples / LRC.
 - Favoritos (estrella) en canciones y álbumes, scrobbling al servidor.
-- Caché de audio en streaming (1 GB) y la cola se restaura al volver a abrir la app.
-- Tema oscuro/claro y **color dinámico** extraído de la carátula actual.
+- **Aleatorio real**: reordena la cola (la actual primero) y al desactivarlo vuelve al orden previo, incluidos
+  los cambios manuales. En aleatorio se puede seguir arrastrando. Desliza a la derecha = *reproducir siguiente*,
+  a la izquierda = quitar de la cola.
+- **Caché configurable** (256 MB–4 GB) y **precarga** de las próximas N canciones de la cola.
+- **Velocidad de reproducción** 0,5×–2,5× (podcasts), recordada entre sesiones. Año visible en canciones.
+- Búsqueda local instantánea e insensible a tildes ("cancion" encuentra "Canción").
+- **Credenciales cifradas** con una clave AES-256 del Android Keystore; la contraseña nunca se guarda.
+- Temas: oscuro/claro/sistema, acento de la carátula, Material You o color personalizado, y negro puro (OLED).
+- **Idioma**: español, inglés o el del sistema.
 
 ## Stack
 

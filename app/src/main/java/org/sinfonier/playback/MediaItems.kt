@@ -15,6 +15,19 @@ private const val EXTRA_SUFFIX = "suffix"
 private const val EXTRA_BITRATE = "bitRate"
 private const val EXTRA_DURATION = "duration"
 private const val EXTRA_YEAR = "year"
+private const val EXTRA_QID = "qid"
+
+/** Unique id of this entry in the queue (the same song can be queued twice). */
+val MediaItem.qid: String get() = mediaMetadata.extras?.getString(EXTRA_QID) ?: mediaId
+
+/** Gives items coming from external controllers a queue id if they lack one. */
+fun MediaItem.withQid(): MediaItem {
+    if (mediaMetadata.extras?.getString(EXTRA_QID) != null) return this
+    val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle()).apply {
+        putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
+    }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
 
 fun Song.toMediaItem(api: SubsonicClient): MediaItem {
     val extras = Bundle().apply {
@@ -26,6 +39,7 @@ fun Song.toMediaItem(api: SubsonicClient): MediaItem {
         putInt(EXTRA_BITRATE, bitRate ?: 0)
         putInt(EXTRA_DURATION, duration)
         putInt(EXTRA_YEAR, year ?: 0)
+        putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
     }
     val metadata = MediaMetadata.Builder()
         .setTitle(title)

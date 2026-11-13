@@ -119,19 +119,38 @@ private val AppShapes = Shapes(
 
 /** Whether the app is currently rendered in dark mode (used by nested accent themes). */
 val LocalIsDark = staticCompositionLocalOf { true }
+val LocalPureBlack = staticCompositionLocalOf { false }
 
 val LyricsStyle = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+
+/** OLED-friendly variant of the dark scheme: true black with near-black layers. */
+private val PureBlack = DarkBase.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF08080A),
+    surfaceContainer = Color(0xFF0E0E12),
+    surfaceContainerHigh = Color(0xFF15151A),
+    surfaceContainerHighest = Color(0xFF1D1D24),
+)
+
+/** Accent presets offered in Settings. */
+val AccentPresets = listOf(
+    0xFF8B6DFF, 0xFF4F8DFD, 0xFF22B8CF, 0xFF20C997, 0xFF84CC16,
+    0xFFF59E0B, 0xFFF97316, 0xFFEF4444, 0xFFEC4899, 0xFFA855F7,
+).map { it.toInt() }
 
 @Composable
 fun SinfonierTheme(
     dark: Boolean,
     accent: Color? = null,
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val base = if (dark) DarkBase else LightBase
+    val base = if (dark) (if (pureBlack) PureBlack else DarkBase) else LightBase
     val target = accent?.let { tuneAccent(it, dark) } ?: base.primary
     val animated by animateColorAsState(target, tween(700), label = "accent")
-    CompositionLocalProvider(LocalIsDark provides dark) {
+    CompositionLocalProvider(LocalIsDark provides dark, LocalPureBlack provides pureBlack) {
         MaterialTheme(
             colorScheme = base.withAccent(animated, dark),
             typography = AppTypography,

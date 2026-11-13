@@ -1,5 +1,6 @@
 package org.sinfonier.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -45,6 +46,8 @@ data class SongEntity(
     val created: Long?,
     val folderId: String?,
     val syncStamp: Long,
+    /** Lower-case, accent-free "title artist album" used for searching. */
+    @ColumnInfo(defaultValue = "") val search: String = "",
 )
 
 @Entity(
@@ -67,6 +70,7 @@ data class AlbumEntity(
     val created: Long?,
     val folderId: String?,
     val syncStamp: Long,
+    @ColumnInfo(defaultValue = "") val search: String = "",
 )
 
 @Entity(tableName = "artists")
@@ -77,6 +81,7 @@ data class ArtistEntity(
     val albumCount: Int,
     val starred: Boolean,
     val syncStamp: Long,
+    @ColumnInfo(defaultValue = "") val search: String = "",
 )
 
 @Entity(tableName = "artist_folders", primaryKeys = ["artistId", "folderId"])
@@ -135,6 +140,12 @@ data class PendingActionEntity(
 
 // ------------------------------------------------------------------ mapping
 
+private val diacritics = Regex("\\p{Mn}+")
+
+/** Lower-case and strip accents so "cancion" matches "Canción". */
+fun normalizeSearch(text: String): String =
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(diacritics, "")
+
 fun parseDate(value: String?): Long? =
     value?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
 
@@ -143,7 +154,7 @@ private fun Long?.toIso(): String? = this?.let { java.time.Instant.ofEpochMilli(
 fun Song.toEntity(folderId: String?, stamp: Long) = SongEntity(
     id, title, album, albumId, artist, artistId, track, discNumber, year, genre, coverArt, duration,
     bitRate, suffix, contentType, size, starred != null, playCount ?: 0, parseDate(played), parseDate(created),
-    folderId, stamp,
+    folderId, stamp, normalizeSearch(listOfNotNull(title, artist, album).joinToString(" ")),
 )
 
 fun SongEntity.toSong() = Song(
@@ -157,6 +168,7 @@ fun SongEntity.toSong() = Song(
 fun Album.toEntity(folderId: String?, stamp: Long) = AlbumEntity(
     id, name, artist, artistId, coverArt, songCount, duration, year, genre, starred != null,
     playCount ?: 0, parseDate(played), parseDate(created), folderId, stamp,
+    normalizeSearch(listOfNotNull(name, artist).joinToString(" ")),
 )
 
 fun AlbumEntity.toAlbum() = Album(
@@ -165,7 +177,7 @@ fun AlbumEntity.toAlbum() = Album(
     created = created.toIso(), played = played.toIso(),
 )
 
-fun Artist.toEntity(stamp: Long) = ArtistEntity(id, name, coverArt, albumCount, starred != null, stamp)
+fun Artist.toEntity(stamp: Long) = ArtistEntity(id, name, coverArt, albumCount, starred != null, stamp, normalizeSearch(name))
 fun ArtistEntity.toArtist() = Artist(id = id, name = name, coverArt = coverArt, albumCount = albumCount, starred = if (starred) "1" else null)
 
 fun Playlist.toEntity(offline: Boolean, stamp: Long) =

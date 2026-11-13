@@ -73,6 +73,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import org.sinfonier.R
 import org.sinfonier.container
+import org.sinfonier.data.AccentMode
 import org.sinfonier.data.ThemeMode
 import org.sinfonier.ui.common.LocalNavActions
 import org.sinfonier.ui.common.NavActions
@@ -114,6 +115,10 @@ class MainActivity : ComponentActivity() {
 
     private val openPlayerRequests = MutableStateFlow(0)
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(org.sinfonier.ui.common.AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -135,7 +140,16 @@ class MainActivity : ComponentActivity() {
             val playerState by app.player.state.collectAsState()
             val artworkColor = rememberArtworkColor(playerState.current?.mediaMetadata?.artworkUri?.toString())
 
-            SinfonierTheme(dark = dark, accent = if (settings.dynamicColor) artworkColor else null) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val accent = when (settings.accentMode) {
+                AccentMode.ARTWORK -> artworkColor
+                AccentMode.SYSTEM -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (dark) androidx.compose.material3.dynamicDarkColorScheme(context).primary
+                    else androidx.compose.material3.dynamicLightColorScheme(context).primary
+                } else null
+                AccentMode.CUSTOM -> Color(settings.accentColor)
+            }
+            SinfonierTheme(dark = dark, accent = accent, pureBlack = settings.pureBlack) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     if (settings.credentials == null) LoginScreen()
                     else MainContent(openPlayerRequests.collectAsState().value)

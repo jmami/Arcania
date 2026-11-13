@@ -225,7 +225,11 @@ fun SongRow(
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = listOfNotNull(song.artist, song.album.takeIf { showAlbum }).joinToString(" · ")
+            val subtitle = listOfNotNull(
+                song.artist,
+                song.album.takeIf { showAlbum },
+                song.year?.takeIf { it > 0 && showAlbum }?.toString(),
+            ).joinToString(" · ")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DownloadBadge(download?.state)
                 if (starred) {
