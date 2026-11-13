@@ -22,7 +22,9 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - Play/pausa, siguiente, anterior, **aleatorio** y **repetición** (todo / una).
 - **Reproductor**: desliza la carátula para cambiar de canción (la siguiente/anterior entra mientras sale la actual).
   Título, artista y álbum (con año) centrados; toca el artista o el álbum para abrirlos; si hay varios artistas
-  (OpenSubsonic `artists`) se elige en un panel.
+  (OpenSubsonic `artists`) se elige en un panel. En el mini reproductor el swipe mueve el texto y la carátula
+  cambia con un fundido.
+- En álbumes y playlists, **mantén pulsado Play 3 s** para añadirlo todo a la cola (el botón se va rellenando).
 - **Cola**: ver lo que viene, reordenar arrastrando, quitar, saltar, vaciar; *reproducir siguiente* y *añadir a la cola*
   (respetando el orden aleatorio).
 - **Letras** sincronizadas (OpenSubsonic `getLyricsBySongId`) con auto-scroll y toque para saltar; respaldo a letras simples / LRC.

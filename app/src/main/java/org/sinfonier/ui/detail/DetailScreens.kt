@@ -3,6 +3,15 @@ package org.sinfonier.ui.detail
 import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,24 +240,95 @@ private fun CollectionActions(
                 tint = if (download == GroupDownload.DONE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )
         }
+        // Play sits in the middle; holding it adds everything to the queue instead.
+        HoldToQueuePlayButton(
+            onPlay = { app.player.playSongs(songs, source = source) },
+            onQueue = { app.player.addToQueue(songs); app.toast(queuedMsg) },
+        )
         FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(44.dp)) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist))
         }
         FilledTonalIconButton(
-            onClick = { app.player.addToQueue(songs); app.toast(queuedMsg) },
-            modifier = Modifier.size(44.dp),
-        ) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) }
-        FilledTonalIconButton(
             onClick = { app.player.playSongs(songs, shuffle = true, source = source) },
-            modifier = Modifier.size(52.dp),
+            modifier = Modifier.size(44.dp),
         ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
-        FilledIconButton(
-            onClick = { app.player.playSongs(songs, source = source) },
-            modifier = Modifier.size(60.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(),
-        ) { Icon(Icons.Rounded.PlayArrow, stringResource(R.string.play), Modifier.size(32.dp)) }
     }
     if (addToPlaylist) AddToPlaylistDialog(songs) { addToPlaylist = false }
+}
+
+/**
+ * Tap = play. Press and hold: the icon morphs into "add to queue" while a ring
+ * fills inside the button; after [holdMs] the songs are queued. Letting go early cancels.
+ */
+@Composable
+private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: () -> Unit, holdMs: Int = 3000) {
+    val scope = rememberCoroutineScope()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var holding by remember { mutableStateOf(false) }
+    val playLabel = stringResource(R.string.play)
+    val queueLabel = stringResource(R.string.add_to_queue)
+    val container = MaterialTheme.colorScheme.primary
+    val content = MaterialTheme.colorScheme.onPrimary
+    val press = 220L
+    Box(
+        Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(container)
+            .semantics {
+                role = androidx.compose.ui.semantics.Role.Button
+                contentDescription = playLabel
+                onClick { onPlay(); true }
+                onLongClick(queueLabel) { onQueue(); true }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    var done = false
+                    val job = scope.launch {
+                        kotlinx.coroutines.delay(press)
+                        holding = true
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        progress.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween((holdMs - press).toInt(), easing = androidx.compose.animation.core.LinearEasing),
+                        )
+                        done = true
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                        onQueue()
+                    }
+                    tryAwaitRelease()
+                    val wasHolding = holding
+                    job.cancel()
+                    if (!wasHolding && !done) onPlay()
+                    holding = false
+                    scope.launch { progress.animateTo(0f, androidx.compose.animation.core.tween(250)) }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = holding,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith
+                    (androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f))
+            },
+            label = "holdIcon",
+        ) { h ->
+            if (h) Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = content, modifier = Modifier.size(28.dp))
+            else Icon(Icons.Rounded.PlayArrow, null, tint = content, modifier = Modifier.size(34.dp))
+        }
+        if (progress.value > 0f) {
+            androidx.compose.material3.CircularProgressIndicator(
+                progress = { progress.value },
+                modifier = Modifier.size(54.dp),
+                color = content,
+                trackColor = content.copy(alpha = 0.2f),
+                strokeWidth = 3.dp,
+                gapSize = 0.dp,
+            )
+        }
+    }
 }
 
 private fun LazyListScope.trackList(songs: List<Song>, source: String, numbered: Boolean, onPlay: (Int) -> Unit) {

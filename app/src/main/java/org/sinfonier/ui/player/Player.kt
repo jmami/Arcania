@@ -1,6 +1,8 @@
 package org.sinfonier.ui.player
 
 import android.os.Build
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextAlign
@@ -158,7 +160,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
             .padding(horizontal = 8.dp)
             .height(64.dp)
             .clip(MaterialTheme.shapes.large)
-            .trackSwipe(swipe, state.hasNext, onNext = player::next, onPrevious = player::previous)
+            .trackSwipe(swipe, state.hasNext, onNext = player::next, onPrevious = player::previousTrack)
             .clickable(onClick = onExpand),
     ) {
         Box {
@@ -168,18 +170,22 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                     .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Artwork stays put and cross-fades; only the text follows the swipe.
+                Crossfade(item, animationSpec = tween(300), label = "miniArt") { it ->
+                    if (it.isRadio) StationLogo(it.stationName.orEmpty(), playing = false, size = 48.dp)
+                    else CoverArt(null, Modifier.size(48.dp), url = it.mediaMetadata.artworkUri?.toString(), shape = MaterialTheme.shapes.small)
+                }
+                Spacer(Modifier.width(12.dp))
                 Row(
                     Modifier
                         .weight(1f)
+                        .clipToBounds()
                         .graphicsLayer {
                             translationX = swipe.offset.value
                             alpha = swipe.alpha()
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (item.isRadio) StationLogo(item.stationName.orEmpty(), playing = false, size = 48.dp)
-                    else CoverArt(null, Modifier.size(48.dp), url = item.mediaMetadata.artworkUri?.toString(), shape = MaterialTheme.shapes.small)
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             item.mediaMetadata.title?.toString().orEmpty(),
@@ -547,7 +553,8 @@ private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onClick: () ->
                 tint = Color(0xFF111015), modifier = Modifier.size(44.dp),
             )
         }
-        if (buffering) CircularProgressIndicator(Modifier.size(88.dp), color = Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp)
+        // Inside the button so nothing around it moves while loading.
+        if (buffering) CircularProgressIndicator(Modifier.size(68.dp), color = Color(0xFF111015).copy(alpha = 0.35f), strokeWidth = 3.dp)
     }
 }
 
