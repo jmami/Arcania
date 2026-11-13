@@ -1,0 +1,45 @@
+package org.sinfonier.playback
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.sinfonier.data.api.Song
+import java.io.File
+import java.util.concurrent.Executors
+
+@Serializable
+data class SavedQueue(
+    val songs: List<Song>,
+    val index: Int,
+    val positionMs: Long,
+    val shuffle: Boolean,
+    val repeatMode: Int,
+)
+
+/** Persists the play queue so it survives the process being killed. */
+class QueueStore(context: Context) {
+    private val file = File(context.filesDir, "queue.json")
+    private val json = Json { ignoreUnknownKeys = true }
+    private val writer = Executors.newSingleThreadExecutor()
+
+    fun save(queue: SavedQueue) {
+        val text = json.encodeToString(SavedQueue.serializer(), queue)
+        writer.execute {
+            runCatching {
+                val tmp = File(file.parentFile, "queue.json.tmp")
+                tmp.writeText(text)
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    fun loadBlocking(): SavedQueue? = runCatching {
+        if (!file.exists()) null else json.decodeFromString(SavedQueue.serializer(), file.readText())
+    }.getOrNull()
+
+    suspend fun load(): SavedQueue? = withContext(Dispatchers.IO) { loadBlocking() }
+
+    fun clear() { writer.execute { file.delete() } }
+}

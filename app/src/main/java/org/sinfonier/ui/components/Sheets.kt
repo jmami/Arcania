@@ -1,0 +1,313 @@
+package org.sinfonier.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.sinfonier.R
+import org.sinfonier.container
+import org.sinfonier.data.api.MusicFolder
+import org.sinfonier.data.api.Playlist
+import org.sinfonier.data.api.Song
+import org.sinfonier.ui.common.LocalNavActions
+import org.sinfonier.ui.common.LocalSongMenu
+import org.sinfonier.ui.common.SongMenuLauncher
+
+@Composable
+fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(20.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Provides [LocalSongMenu] and renders the contextual sheet for a song. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SongMenuHost(onNavigate: () -> Unit = {}, content: @Composable () -> Unit) {
+    var song by remember { mutableStateOf<Song?>(null) }
+    var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    val launcher = remember { SongMenuLauncher { song = it } }
+
+    CompositionLocalProvider(LocalSongMenu provides launcher) {
+        content()
+    }
+
+    song?.let { s ->
+        SongMenuSheet(
+            song = s,
+            onDismiss = { song = null },
+            onAddToPlaylist = { playlistTarget = s; song = null },
+            onNavigate = onNavigate,
+        )
+    }
+    playlistTarget?.let { s ->
+        AddToPlaylistDialog(listOf(s), onDismiss = { playlistTarget = null })
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: () -> Unit, onNavigate: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.container
+    val nav = LocalNavActions.current
+    val scope = rememberCoroutineScope()
+    val overrides by app.starOverrides.collectAsState()
+    val starred = overrides[song.id] ?: song.isStarred
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun close(block: () -> Unit) {
+        block()
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+            Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CoverArt(song.coverArt, Modifier.size(56.dp), size = 200)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOfNotNull(song.artist, song.album).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            val playNextMsg = stringResource(R.string.will_play_next)
+            val queuedMsg = stringResource(R.string.added_to_queue)
+            MenuItem(Icons.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
+                close { app.player.playNext(listOf(song)); app.toast(playNextMsg) }
+            }
+            MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) {
+                close { app.player.addToQueue(listOf(song)); app.toast(queuedMsg) }
+            }
+            MenuItem(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist)) {
+                onAddToPlaylist()
+            }
+            MenuItem(
+                if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                stringResource(if (starred) R.string.unfavourite else R.string.favourite),
+            ) {
+                close {
+                    app.overrideStar(song.id, !starred)
+                    app.appScope.launch {
+                        runCatching { app.api.setStarred(song.id, !starred) }
+                            .onFailure { app.overrideStar(song.id, starred) }
+                    }
+                }
+            }
+            song.albumId?.let { id ->
+                MenuItem(Icons.Rounded.Album, stringResource(R.string.go_to_album)) {
+                    close { onNavigate(); nav.openAlbum(id) }
+                }
+            }
+            song.artistId?.let { id ->
+                MenuItem(Icons.Rounded.Person, stringResource(R.string.go_to_artist)) {
+                    close { onNavigate(); nav.openArtist(id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
+    val app = LocalContext.current.container
+    var playlists by remember { mutableStateOf<List<Playlist>?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    val addedMsg = stringResource(R.string.added_to_playlist, "%s")
+
+    LaunchedEffect(Unit) {
+        playlists = runCatching { app.api.playlists() }.getOrDefault(emptyList())
+    }
+
+    fun finish(target: String) {
+        app.toast(addedMsg.replace("%s", target))
+        onDismiss()
+    }
+
+    if (creating) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.new_playlist)) },
+            text = {
+                OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.playlist_name)) })
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = {
+                    app.appScope.launch {
+                        runCatching { app.api.createPlaylist(name.trim(), songs.map { it.id }) }
+                            .onSuccess { finish(name.trim()) }
+                            .onFailure { app.toast(it.message ?: "Error"); onDismiss() }
+                    }
+                }) { Text(stringResource(R.string.create)) }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_to_playlist)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(16.dp))
+                        Text(stringResource(R.string.new_playlist), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                items(playlists.orEmpty(), key = { it.id }) { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            app.appScope.launch {
+                                runCatching { app.api.addToPlaylist(p.id, songs.map { it.id }) }
+                                    .onSuccess { finish(p.name) }
+                                    .onFailure { app.toast(it.message ?: "Error"); onDismiss() }
+                            }
+                        }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CoverArt(p.coverArt, Modifier.size(40.dp), size = 120)
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                stringResource(R.string.n_songs, p.songCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Lets the user pick which Navidrome libraries (music folders) to browse. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryPickerSheet(onDismiss: () -> Unit) {
+    val app = LocalContext.current.container
+    val settings by app.settings.settings.collectAsState()
+    var folders by remember { mutableStateOf<List<MusicFolder>?>(null) }
+    var selected by remember { mutableStateOf(settings.selectedFolders) }
+
+    LaunchedEffect(Unit) { folders = runCatching { app.api.musicFolders() }.getOrDefault(emptyList()) }
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            app.appScope.launch { app.settings.setSelectedFolders(selected) }
+            onDismiss()
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.libraries), style = MaterialTheme.typography.titleLarge)
+            }
+            Text(
+                stringResource(R.string.libraries_filter_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            FolderRow(stringResource(R.string.libraries_all), selected.isEmpty()) { selected = emptySet() }
+            folders?.forEach { f ->
+                FolderRow(f.name ?: f.id, f.id in selected) {
+                    selected = if (f.id in selected) selected - f.id else selected + f.id
+                    if (folders?.size == selected.size) selected = emptySet()
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = {
+                    app.appScope.launch { app.settings.setSelectedFolders(selected) }
+                    onDismiss()
+                }) { Text(stringResource(R.string.done)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(name: String, checked: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked, { onClick() })
+        Spacer(Modifier.width(8.dp))
+        Text(name, style = MaterialTheme.typography.bodyLarge)
+    }
+}

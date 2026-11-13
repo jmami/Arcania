@@ -1,0 +1,106 @@
+package org.sinfonier.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.runBlocking
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+/**
+ * Credentials are stored as a Subsonic token (md5(password + salt)) plus its salt,
+ * so the clear-text password never touches the disk.
+ */
+data class ServerCredentials(
+    val baseUrl: String,
+    val username: String,
+    val token: String,
+    val salt: String,
+)
+
+enum class ThemeMode { SYSTEM, DARK, LIGHT }
+
+data class AppSettings(
+    val credentials: ServerCredentials? = null,
+    /** Empty set means "all libraries". */
+    val selectedFolders: Set<String> = emptySet(),
+    /** 0 = original quality. */
+    val maxBitRate: Int = 0,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val dynamicColor: Boolean = true,
+)
+
+class SettingsRepository(private val context: Context, scope: CoroutineScope) {
+
+    private object Keys {
+        val url = stringPreferencesKey("server_url")
+        val user = stringPreferencesKey("username")
+        val token = stringPreferencesKey("token")
+        val salt = stringPreferencesKey("salt")
+        val folders = stringSetPreferencesKey("music_folders")
+        val bitrate = intPreferencesKey("max_bitrate")
+        val theme = stringPreferencesKey("theme")
+        val dynamic = booleanPreferencesKey("dynamic_color")
+    }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val url = this[Keys.url]
+        val user = this[Keys.user]
+        val token = this[Keys.token]
+        val salt = this[Keys.salt]
+        val creds = if (url != null && user != null && token != null && salt != null) {
+            ServerCredentials(url, user, token, salt)
+        } else null
+        return AppSettings(
+            credentials = creds,
+            selectedFolders = this[Keys.folders] ?: emptySet(),
+            maxBitRate = this[Keys.bitrate] ?: 0,
+            themeMode = this[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.DARK,
+            dynamicColor = this[Keys.dynamic] ?: true,
+        )
+    }
+
+    /** Read synchronously once at start-up so the first frame already knows if we're logged in. */
+    private val initial: AppSettings = runBlocking { context.dataStore.data.first().toSettings() }
+
+    val settings: StateFlow<AppSettings> = context.dataStore.data
+        .map { it.toSettings() }
+        .stateIn(scope, SharingStarted.Eagerly, initial)
+
+    val current: AppSettings get() = settings.value
+
+    suspend fun saveCredentials(creds: ServerCredentials) {
+        context.dataStore.edit {
+            it[Keys.url] = creds.baseUrl
+            it[Keys.user] = creds.username
+            it[Keys.token] = creds.token
+            it[Keys.salt] = creds.salt
+            it.remove(Keys.folders)
+        }
+    }
+
+    suspend fun logout() {
+        context.dataStore.edit {
+            it.remove(Keys.url); it.remove(Keys.user); it.remove(Keys.token); it.remove(Keys.salt)
+            it.remove(Keys.folders)
+        }
+    }
+
+    suspend fun setSelectedFolders(ids: Set<String>) =
+        context.dataStore.edit { it[Keys.folders] = ids }
+
+    suspend fun setMaxBitRate(value: Int) = context.dataStore.edit { it[Keys.bitrate] = value }
+    suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[Keys.theme] = mode.name }
+    suspend fun setDynamicColor(enabled: Boolean) = context.dataStore.edit { it[Keys.dynamic] = enabled }
+}
