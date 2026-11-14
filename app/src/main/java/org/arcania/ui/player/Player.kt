@@ -730,7 +730,10 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
         sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.fillMaxHeight(0.92f)) {
+        // A fixed height: a fraction of the sheet's own (changing) space feeds back
+        // into its anchors, so dragging it to the top made it jitter endlessly.
+        val windowHeight = with(LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+        Column(Modifier.height(windowHeight * 0.85f)) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.queue), style = MaterialTheme.typography.titleLarge)
