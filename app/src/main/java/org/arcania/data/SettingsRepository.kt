@@ -58,6 +58,8 @@ data class AppSettings(
     val cacheSizeMb: Int = 1024,
     /** Seconds a track may stay loading before the server is reported unreachable. */
     val serverTimeoutSec: Int = 30,
+    /** What an instant mix is built from (see [MixCriterion]). */
+    val instantMix: Set<MixCriterion> = MixCriterion.entries.toSet(),
     /** Server scan stamp seen by the last full sync; unchanged means the library did not change. */
     val libraryFingerprint: String = "",
     val lastFullSync: Long = 0,
@@ -88,6 +90,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val serverTimeout = intPreferencesKey("server_timeout_sec")
+        val instantMix = androidx.datastore.preferences.core.stringSetPreferencesKey("instant_mix")
         val fingerprint = androidx.datastore.preferences.core.stringPreferencesKey("library_fingerprint")
         val lastFullSync = androidx.datastore.preferences.core.longPreferencesKey("last_full_sync")
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
@@ -126,6 +129,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
             serverTimeoutSec = this[Keys.serverTimeout] ?: 30,
+            instantMix = this[Keys.instantMix]
+                ?.mapNotNull { n -> MixCriterion.entries.firstOrNull { it.name == n } }?.toSet()
+                ?.takeIf { it.isNotEmpty() } ?: MixCriterion.entries.toSet(),
             libraryFingerprint = this[Keys.fingerprint] ?: "",
             lastFullSync = this[Keys.lastFullSync] ?: 0,
             playbackSpeed = this[Keys.speed] ?: 1f,
@@ -186,6 +192,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPureBlack(enabled: Boolean) = context.dataStore.edit { it[Keys.pureBlack] = enabled }
     suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
     suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
+    suspend fun setInstantMix(criteria: Set<MixCriterion>) =
+        context.dataStore.edit { it[Keys.instantMix] = criteria.map { c -> c.name }.toSet() }
     suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
@@ -194,3 +202,6 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         it[Keys.fingerprint] = fingerprint; it[Keys.lastFullSync] = time
     }
 }
+
+/** Ingredients of an instant mix; songs matching more of them are favoured. */
+enum class MixCriterion { ARTIST, GENRE, YEAR, SIMILAR }

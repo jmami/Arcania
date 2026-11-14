@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
@@ -141,6 +142,9 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             val playNextMsg = stringResource(R.string.will_play_next)
             val queuedMsg = stringResource(R.string.added_to_queue)
+            MenuItem(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) {
+                close { app.instantMix(song) }
+            }
             MenuItem(Icons.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
                 close { app.player.playNext(listOf(song)); app.toast(playNextMsg) }
             }

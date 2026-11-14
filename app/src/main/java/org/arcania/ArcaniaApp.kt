@@ -155,4 +155,13 @@ class AppContainer(val context: Context) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
     fun toast(message: String) { _messages.tryEmit(message) }
+
+    /** Builds an instant mix around [song] and plays it (see [PlayerConnection.playMix]). */
+    fun instantMix(song: org.arcania.data.api.Song) {
+        appScope.launch {
+            val mix = withContext(Dispatchers.IO) { library.instantMix(song, settings.current.instantMix) }
+            player.playMix(song, mix, context.getString(R.string.instant_mix_of, song.title))
+            toast(context.getString(R.string.instant_mix_started, mix.size))
+        }
+    }
 }

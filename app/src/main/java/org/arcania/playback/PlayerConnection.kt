@@ -249,6 +249,31 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         }
     }
 
+    /**
+     * Starts a mix built around [seed]: if [seed] is already playing it keeps
+     * playing and the rest of the queue is replaced by [mix]; otherwise [seed]
+     * starts now followed by [mix].
+     */
+    fun playMix(seed: Song, mix: List<Song>, source: String?) {
+        withController {
+            if (mediaItemCount > 0 && currentMediaItem?.mediaId == seed.id) {
+                _source.value = source
+                // Back to queue order first, so "the rest" is well defined.
+                shuffleModeEnabled = false
+                val now = currentMediaItemIndex
+                if (now + 1 < mediaItemCount) removeMediaItems(now + 1, mediaItemCount)
+                if (now > 0) removeMediaItems(0, now)
+                val ended = playbackState == Player.STATE_ENDED
+                addMediaItems(mix.map { it.toMediaItem(api) })
+                // A song that had already finished starts again rather than skipping ahead.
+                if (ended) seekToDefaultPosition(0)
+                if (!isPlaying) { prepare(); play() }
+            } else {
+                playSongs(listOf(seed) + mix, source = source)
+            }
+        }
+    }
+
     fun playNext(songs: List<Song>) {
         if (songs.isEmpty()) return
         withController {

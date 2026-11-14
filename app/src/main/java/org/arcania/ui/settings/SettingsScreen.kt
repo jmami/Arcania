@@ -151,6 +151,42 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 Icons.Rounded.AllInclusive, stringResource(R.string.autoplay), stringResource(R.string.autoplay_desc),
                 settings.autoplay,
             ) { v -> app.appScope.launch { app.settings.setAutoplay(v) } }
+            // Instant mix ingredients: at least one must stay selected.
+            Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
+                Text(stringResource(R.string.instant_mix), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.instant_mix_desc),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    org.arcania.data.MixCriterion.entries.forEach { c ->
+                        val on = c in settings.instantMix
+                        FilterChip(
+                            selected = on,
+                            onClick = {
+                                val next = if (on) settings.instantMix - c else settings.instantMix + c
+                                if (next.isNotEmpty()) app.appScope.launch { app.settings.setInstantMix(next) }
+                            },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        when (c) {
+                                            org.arcania.data.MixCriterion.ARTIST -> R.string.mix_by_artist
+                                            org.arcania.data.MixCriterion.GENRE -> R.string.mix_by_genre
+                                            org.arcania.data.MixCriterion.YEAR -> R.string.mix_by_year
+                                            org.arcania.data.MixCriterion.SIMILAR -> R.string.mix_by_similar
+                                        }
+                                    ),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         Group {

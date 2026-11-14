@@ -28,6 +28,9 @@ data class LibraryFilter(val folders: Set<String>, val offline: Boolean) {
     val all get() = folders.isEmpty()
 }
 
+/** Years either side of the seed song that count as the same era. */
+private const val YEAR_SPAN = 3
+
 enum class AlbumOrder { NAME, ARTIST, NEWEST, YEAR, MOST_PLAYED, RECENT, RANDOM }
 
 /**
@@ -178,6 +181,78 @@ class LibraryRepository(
         }
         if (picks.size < count) add(s.random(f.all, f.folders, f.offline, count).map { it.toSong() })
         return picks.values.shuffled().take(count)
+    }
+
+    /**
+     * Instant mix: songs like [seed] by the chosen [criteria] (same artist, same
+     * genre, a year within [YEAR_SPAN], the server's similar songs). Candidates
+     * come from each criterion; the more criteria a song matches the likelier it
+     * is picked, so with several selected the mix blends them. Never the seed
+     * itself and never songs excluded from mixes.
+     */
+    suspend fun instantMix(seed: Song, criteria: Set<MixCriterion>, size: Int = 50): List<Song> {
+        val f = filter.value
+        val s = db.songs()
+        val excluded = db.mixExclusions().idsNow().toSet()
+        val pool = LinkedHashMap<String, Song>()
+        fun add(list: List<Song>) = list.forEach { if (it.id != seed.id && it.id !in excluded) pool.putIfAbsent(it.id, it) }
+
+        val similar = HashSet<String>()
+        if (MixCriterion.SIMILAR in criteria && !f.offline) {
+            val server = runCatching { api.similarSongs(seed.id, 60) }.getOrDefault(emptyList())
+            // Keep only songs the local library has (respects the library filter).
+            val allowed = s.byIds(server.map { it.id })
+                .filter { f.all || it.folderId in f.folders }
+                .associateBy { it.id }
+            val local = server.mapNotNull { allowed[it.id]?.toSong() }
+            local.forEach { similar += it.id }
+            add(local)
+        }
+        val artistId = seed.artistId
+        if (MixCriterion.ARTIST in criteria && artistId != null) {
+            add(s.randomByArtist(artistId, f.all, f.folders, f.offline, size).map { it.toSong() })
+        }
+        val genre = seed.genre?.takeIf { it.isNotBlank() }
+        if (MixCriterion.GENRE in criteria && genre != null) {
+            add(s.randomByGenre(genre, f.all, f.folders, f.offline, size * 2).map { it.toSong() })
+        }
+        val year = seed.year?.takeIf { it > 0 }
+        if (MixCriterion.YEAR in criteria && year != null) {
+            add(s.randomByYears(year - YEAR_SPAN, year + YEAR_SPAN, f.all, f.folders, f.offline, size * 2).map { it.toSong() })
+        }
+
+        fun score(song: Song): Int {
+            var n = 0
+            if (MixCriterion.ARTIST in criteria && artistId != null && song.artistId == artistId) n++
+            if (MixCriterion.GENRE in criteria && genre != null && song.genre.equals(genre, ignoreCase = true)) n++
+            val y = song.year
+            if (MixCriterion.YEAR in criteria && year != null && y != null && kotlin.math.abs(y - year) <= YEAR_SPAN) n++
+            if (song.id in similar) n++
+            return n
+        }
+        // Weighted random order: weight 1 + 3 per matching criterion.
+        val picked = pool.values
+            .map { it to -kotlin.math.ln(Math.random()) / (1 + 3 * score(it)) }
+            .sortedBy { it.second }
+            .map { it.first }
+            .take(size)
+        // Nothing matched (e.g. no genre or year tags): fall back to random songs.
+        if (picked.isEmpty()) {
+            return s.random(f.all, f.folders, f.offline, size).map { it.toSong() }.filter { it.id != seed.id && it.id !in excluded }
+        }
+        return spreadArtists(picked)
+    }
+
+    /** Reorders so the same artist rarely plays twice in a row. */
+    private fun spreadArtists(songs: List<Song>): List<Song> {
+        val left = songs.toMutableList()
+        val out = ArrayList<Song>(songs.size)
+        while (left.isNotEmpty()) {
+            val last = out.lastOrNull()?.artistId
+            val i = left.indexOfFirst { it.artistId == null || it.artistId != last }.takeIf { it >= 0 } ?: 0
+            out += left.removeAt(i)
+        }
+        return out
     }
 
     // ------------------------------------------------------------------ writes

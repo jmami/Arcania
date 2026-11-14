@@ -212,4 +212,12 @@
     <string name="all_playlists">Todas</string>
     <string name="search_playlists">Buscar playlist</string>
     <string name="clear">Borrar</string>
+    <string name="instant_mix">Mix instantáneo</string>
+    <string name="instant_mix_desc">Crea una cola con canciones parecidas a la elegida. Las que cumplen más de estos criterios salen más a menudo</string>
+    <string name="instant_mix_of">Mix: %s</string>
+    <string name="instant_mix_started">Mix instantáneo: %d canciones</string>
+    <string name="mix_by_artist">Artista</string>
+    <string name="mix_by_genre">Estilo</string>
+    <string name="mix_by_year">Año (±3)</string>
+    <string name="mix_by_similar">Similares (servidor)</string>
 </resources>

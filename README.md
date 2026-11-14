@@ -15,6 +15,9 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
   Favoritos y reproducciones hechos sin conexión se envían al servidor al recuperar la red.
 - **Descargas** de canciones, álbumes y playlists (WorkManager, sobreviven al cierre de la app).
   Las playlists marcadas como *Disponible sin conexión* descargan solas las canciones nuevas en cada sincronización.
+- **Mix instantáneo** (menú de cada canción y botón ✦ del reproductor): crea una cola con canciones parecidas por
+  artista, estilo, año (±3) y similares del servidor, combinables en Ajustes; las que cumplen más criterios salen
+  más. Si la canción ya suena sigue sonando y se reemplaza el resto de la cola; si no, empieza a sonar.
 - **Continuar reproducción**: al acabar la cola añade canciones similares (Last.fm vía Navidrome + artista, género y década).
 - **Biblioteca**: álbumes (con ordenación y scroll infinito), artistas, todas las canciones y favoritos.
 - **Filtro por bibliotecas**: elige una o varias bibliotecas (music folders) de Navidrome y todo se filtra.

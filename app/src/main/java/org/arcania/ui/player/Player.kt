@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -319,6 +320,8 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = onDark, modifier = Modifier.size(30.dp)) }
+                // Balances the two buttons on the right so the title stays centred.
+                if (!radio) Spacer(Modifier.size(48.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         stringResource(if (source != null) R.string.playing_from else R.string.now_playing).uppercase(),
@@ -330,7 +333,12 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     }
                 }
                 if (radio) Spacer(Modifier.size(48.dp))
-                else IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
+                else {
+                    IconButton(onClick = { app.instantMix(song) }) {
+                        Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix), tint = onDark)
+                    }
+                    IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
+                }
             }
 
             val serverUp by app.server.reachable.collectAsState()
