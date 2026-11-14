@@ -56,6 +56,8 @@ data class AppSettings(
     val prefetchCount: Int = 2,
     /** Streaming cache size in MB; applied on the next app start. */
     val cacheSizeMb: Int = 1024,
+    /** Artwork disk cache size in MB; applied on the next app start. */
+    val imageCacheMb: Int = 128,
     /** Seconds a track may stay loading before the server is reported unreachable. */
     val serverTimeoutSec: Int = 30,
     /** What an instant mix is built from (see [MixCriterion]). */
@@ -89,6 +91,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val pureBlack = booleanPreferencesKey("pure_black")
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
+        val imageCache = intPreferencesKey("image_cache_mb")
         val serverTimeout = intPreferencesKey("server_timeout_sec")
         val instantMix = androidx.datastore.preferences.core.stringSetPreferencesKey("instant_mix")
         val fingerprint = androidx.datastore.preferences.core.stringPreferencesKey("library_fingerprint")
@@ -128,6 +131,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             pureBlack = this[Keys.pureBlack] ?: false,
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
+            imageCacheMb = this[Keys.imageCache] ?: 128,
             serverTimeoutSec = this[Keys.serverTimeout] ?: 30,
             instantMix = this[Keys.instantMix]
                 ?.mapNotNull { n -> MixCriterion.entries.firstOrNull { it.name == n } }?.toSet()
@@ -192,6 +196,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPureBlack(enabled: Boolean) = context.dataStore.edit { it[Keys.pureBlack] = enabled }
     suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
     suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
+    suspend fun setImageCacheMb(mb: Int) = context.dataStore.edit { it[Keys.imageCache] = mb }
     suspend fun setInstantMix(criteria: Set<MixCriterion>) =
         context.dataStore.edit { it[Keys.instantMix] = criteria.map { c -> c.name }.toSet() }
     suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }

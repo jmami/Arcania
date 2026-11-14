@@ -188,7 +188,8 @@ fun HomeScreen(contentPadding: PaddingValues) {
     val mixAlbums = stringResource(R.string.mix_albums)
     val mixFavs = stringResource(R.string.mix_favourites)
 
-    PullToRefreshBox(isRefreshing = sync.running, onRefresh = vm::sync) {
+    // The sync card already shows progress, so the pull indicator never spins.
+    PullToRefreshBox(isRefreshing = false, onRefresh = vm::sync) {
         org.arcania.ui.common.StatusBarColor(primary.copy(alpha = 0.22f).compositeOver(MaterialTheme.colorScheme.background))
         LazyColumn(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),

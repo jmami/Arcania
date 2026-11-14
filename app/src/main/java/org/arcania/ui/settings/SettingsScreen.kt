@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -84,6 +85,9 @@ fun SettingsScreen(contentPadding: PaddingValues) {
     var cacheBytes by remember { mutableLongStateOf(-1L) }
     var confirmDelete by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { app.mediaCache.cacheSpace } }
+    val imageCache = coil3.SingletonImageLoader.get(context).diskCache
+    var imageBytes by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(Unit) { imageBytes = withContext(Dispatchers.IO) { imageCache?.size ?: 0L } }
 
     Column(
         Modifier
@@ -301,6 +305,22 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 listOf(256, 512, 1024, 2048, 4096), settings.cacheSizeMb,
                 label = { if (it >= 1024) "${it / 1024} GB" else "$it MB" },
             ) { v -> app.appScope.launch { app.settings.setCacheSizeMb(v) } }
+            Item(
+                Icons.Rounded.Image,
+                stringResource(R.string.settings_image_cache),
+                if (imageBytes >= 0) stringResource(R.string.settings_cache_desc, Formatter.formatShortFileSize(context, imageBytes)) else "…",
+            ) {
+                app.appScope.launch {
+                    withContext(Dispatchers.IO) { imageCache?.clear() }
+                    coil3.SingletonImageLoader.get(context).memoryCache?.clear()
+                    imageBytes = withContext(Dispatchers.IO) { imageCache?.size ?: 0L }
+                }
+            }
+            ChipSetting(
+                stringResource(R.string.image_cache_size), stringResource(R.string.cache_size_desc),
+                listOf(64, 128, 256, 512), settings.imageCacheMb,
+                label = { "$it MB" },
+            ) { v -> app.appScope.launch { app.settings.setImageCacheMb(v) } }
             ChipSetting(
                 stringResource(R.string.prefetch), stringResource(R.string.prefetch_desc),
                 listOf(0, 1, 2, 3, 5, 10), settings.prefetchCount,

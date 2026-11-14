@@ -100,6 +100,8 @@
     <string name="settings_dynamic">Colours from artwork</string>
     <string name="settings_dynamic_desc">Tint the app with the colours of the current cover</string>
     <string name="settings_cache">Audio cache</string>
+    <string name="settings_image_cache">Image cache</string>
+    <string name="image_cache_size">Image cache size</string>
     <string name="settings_cache_desc">%1$s used · Clear</string>
     <string name="logout">Log out</string>
     <string name="about">About</string>
@@ -166,7 +168,7 @@
     <string name="pure_black_desc">Black background for OLED screens</string>
     <string name="prefetch">Preload upcoming songs</string>
     <string name="prefetch_desc">Songs from the queue cached ahead of time</string>
-    <string name="cache_size">Cache size</string>
+    <string name="cache_size">Audio cache size</string>
     <string name="cache_size_desc">Applies after restarting the app</string>
     <string name="off">Off</string>
     <string name="save">Save</string>

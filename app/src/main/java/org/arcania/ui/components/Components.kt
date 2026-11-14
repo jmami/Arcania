@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.palette.graphics.Palette
@@ -102,7 +103,7 @@ fun CoverArt(
     modifier: Modifier = Modifier,
     size: Int = 512,
     shape: Shape = MaterialTheme.shapes.small,
-    placeholder: ImageVector = BeamedNotes,
+    placeholder: ImageVector? = BeamedNotes,
     url: String? = null,
 ) {
     val resolved = url ?: coverUrl(coverArt, size)
@@ -119,7 +120,7 @@ fun CoverArt(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
+        if (placeholder != null) Icon(
             placeholder, null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
             modifier = Modifier.fillMaxSize(0.4f),
@@ -491,17 +492,18 @@ fun <T> LoadableContent(
 
 /** Two beamed eighth notes (♫), the placeholder for missing artwork. */
 val BeamedNotes: ImageVector by lazy {
+    // Each shape is its own path: drawn as one, the overlaps cancel out and look hollow.
     ImageVector.Builder("BeamedNotes", 24.dp, 24.dp, 24f, 24f).apply {
-        addPath(
-            androidx.compose.ui.graphics.vector.PathParser().parsePathString(
-                // stems + beam
-                "M8.5,5.6 L20.5,3 L20.5,15 L19,15 L19,6.6 L10,8.6 L10,17.5 L8.5,17.5 Z " +
-                    // note heads
-                    "M4,17.5 a3,2.6 0 1,0 6,0 a3,2.6 0 1,0 -6,0 Z " +
-                    "M14.5,15 a3,2.6 0 1,0 6,0 a3,2.6 0 1,0 -6,0 Z"
-            ).toNodes(),
-            fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
-        )
+        listOf(
+            "M8.5,5.6 L20.5,3 L20.5,15 L19,15 L19,6.6 L10,8.6 L10,17.5 L8.5,17.5 Z", // stems + beam
+            "M4,17.5 a3,2.6 0 1,0 6,0 a3,2.6 0 1,0 -6,0 Z", // note heads
+            "M14.5,15 a3,2.6 0 1,0 6,0 a3,2.6 0 1,0 -6,0 Z",
+        ).forEach { d ->
+            addPath(
+                androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes(),
+                fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+            )
+        }
     }.build()
 }
 

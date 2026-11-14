@@ -62,7 +62,7 @@ class ArcaniaApp : Application(), SingletonImageLoader.Factory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("artwork"))
-                    .maxSizeBytes(256L * 1024 * 1024)
+                    .maxSizeBytes(container.settings.current.imageCacheMb.toLong() * 1024 * 1024)
                     .build()
             }
             .crossfade(true)

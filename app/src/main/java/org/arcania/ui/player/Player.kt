@@ -294,7 +294,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             CoverArt(
                 null, Modifier.fillMaxSize().blur(90.dp).alpha(0.75f).scale(1.3f),
-                url = artwork, shape = RectangleShape,
+                url = artwork, shape = RectangleShape, placeholder = null,
             )
         }
         Box(

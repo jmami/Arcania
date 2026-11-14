@@ -46,6 +46,7 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
   los cambios manuales. En aleatorio se puede seguir arrastrando. Desliza a la derecha = *reproducir siguiente*,
   a la izquierda = quitar de la cola.
 - **Caché configurable** (256 MB–4 GB) y **precarga** de las próximas N canciones de la cola.
+- **Caché de carátulas** en disco configurable (64–512 MB, 128 MB por defecto) con el espacio usado y botón para vaciarla.
 - **Velocidad de reproducción** 0,5×–2,5× (podcasts), recordada entre sesiones. Año visible en canciones.
 - Búsqueda local instantánea e insensible a tildes ("cancion" encuentra "Canción").
 - **Credenciales cifradas** con una clave AES-256 del Android Keystore; la contraseña nunca se guarda.

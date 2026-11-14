@@ -99,6 +99,8 @@
     <string name="settings_dynamic">Colores de la carátula</string>
     <string name="settings_dynamic_desc">Tiñe la app con los colores de la portada actual</string>
     <string name="settings_cache">Caché de audio</string>
+    <string name="settings_image_cache">Caché de imágenes</string>
+    <string name="image_cache_size">Tamaño de caché de imágenes</string>
     <string name="settings_cache_desc">%1$s en uso · Borrar</string>
     <string name="logout">Cerrar sesión</string>
     <string name="about">Acerca de</string>
@@ -165,7 +167,7 @@
     <string name="pure_black_desc">Fondo negro para pantallas OLED</string>
     <string name="prefetch">Precargar próximas canciones</string>
     <string name="prefetch_desc">Canciones de la cola que se guardan en caché por adelantado</string>
-    <string name="cache_size">Tamaño de caché</string>
+    <string name="cache_size">Tamaño de caché de audio</string>
     <string name="cache_size_desc">Se aplica al reiniciar la app</string>
     <string name="off">No</string>
     <string name="save">Guardar</string>
