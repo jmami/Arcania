@@ -20,6 +20,8 @@ data class SavedQueue(
     val original: List<Int>? = null,
     /** Radio stations in the queue (their entries in [songs] carry a "radio:" id). */
     val radios: List<org.arcania.data.api.RadioStation> = emptyList(),
+    /** Positions in [songs] added automatically when the queue ran out. */
+    val auto: List<Int> = emptyList(),
 )
 
 /** Persists the play queue so it survives the process being killed. */

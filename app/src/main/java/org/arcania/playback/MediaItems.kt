@@ -20,6 +20,16 @@ private const val EXTRA_QID = "qid"
 /** Unique id of this entry in the queue (the same song can be queued twice). */
 val MediaItem.qid: String get() = mediaMetadata.extras?.getString(EXTRA_QID) ?: mediaId
 
+private const val EXTRA_AUTO = "auto"
+
+/** Added automatically by the queue continuation ("keep the music going"). */
+val MediaItem.isAuto: Boolean get() = mediaMetadata.extras?.getBoolean(EXTRA_AUTO) == true
+
+fun MediaItem.markedAuto(): MediaItem {
+    val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle()).apply { putBoolean(EXTRA_AUTO, true) }
+    return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
+}
+
 /** Gives items coming from external controllers a queue id if they lack one. */
 fun MediaItem.withQid(): MediaItem {
     if (mediaMetadata.extras?.getString(EXTRA_QID) != null) return this

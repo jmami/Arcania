@@ -127,6 +127,9 @@ import org.arcania.playback.toSong
 import org.arcania.playback.isRadio
 import org.arcania.playback.qid
 import org.arcania.playback.stationName
+import org.arcania.playback.isAuto
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material.icons.rounded.AllInclusive
 import org.arcania.ui.library.StationLogo
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
@@ -703,6 +706,19 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
         }
     }
 
+    // A fling that hits the top of the list must not carry on into the sheet and
+    // drag it (and the player behind) down: the list keeps its leftover scroll.
+    // The sheet still closes by dragging its header or tapping outside.
+    val keepScroll = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ) = available
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) = available
+        }
+    }
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
         local = local.toMutableList().apply { add(to.index, removeAt(from.index)) }
     }
@@ -741,7 +757,7 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
             if (local.isEmpty()) {
                 org.arcania.ui.components.MessageBox(stringResource(R.string.queue_empty), Icons.AutoMirrored.Rounded.QueueMusic)
             }
-            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).nestedScroll(keepScroll)) {
                 items(local, key = { it.key }) { entry ->
                     ReorderableItem(reorder, key = entry.key) { isDragging ->
                         val position = local.indexOfFirst { it.key == entry.key }
@@ -943,12 +959,22 @@ private fun QueueRow(
                     color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    m.artist?.toString() ?: if (entry.item.isRadio) stringResource(R.string.tab_radio) else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Songs the queue continuation added on its own.
+                    if (entry.item.isAuto) {
+                        Icon(
+                            Icons.Rounded.AllInclusive, stringResource(R.string.auto_added),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 4.dp).size(14.dp),
+                        )
+                    }
+                    Text(
+                        m.artist?.toString() ?: if (entry.item.isRadio) stringResource(R.string.tab_radio) else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (!entry.item.isRadio) Text(
                 formatDuration((m.durationMs ?: 0L) / 1000),

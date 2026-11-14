@@ -221,4 +221,5 @@
     <string name="mix_by_genre">Genre</string>
     <string name="mix_by_year">Year (±3)</string>
     <string name="mix_by_similar">Similar (server)</string>
+    <string name="auto_added">Added automatically</string>
 </resources>

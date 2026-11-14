@@ -18,7 +18,8 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - **Mix instantáneo** (menú de cada canción y botón ✦ del reproductor): crea una cola con canciones parecidas por
   artista, estilo, año (±3) y similares del servidor, combinables en Ajustes; las que cumplen más criterios salen
   más. Si la canción ya suena sigue sonando y se reemplaza el resto de la cola; si no, empieza a sonar.
-- **Continuar reproducción**: al acabar la cola añade canciones similares (Last.fm vía Navidrome + artista, género y década).
+- **Continuar reproducción**: al acabar la cola añade canciones similares (Last.fm vía Navidrome + artista, género y década); en la cola
+  se marcan con ∞ delante del artista.
 - **Biblioteca**: álbumes (con ordenación y scroll infinito), artistas, todas las canciones y favoritos.
 - **Filtro por bibliotecas**: elige una o varias bibliotecas (music folders) de Navidrome y todo se filtra.
 - **Playlists** del servidor importadas a la BD local; crear playlists y añadir canciones.

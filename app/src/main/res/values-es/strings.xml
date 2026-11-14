@@ -220,4 +220,5 @@
     <string name="mix_by_genre">Estilo</string>
     <string name="mix_by_year">Año (±3)</string>
     <string name="mix_by_similar">Similares (servidor)</string>
+    <string name="auto_added">Añadida automáticamente</string>
 </resources>

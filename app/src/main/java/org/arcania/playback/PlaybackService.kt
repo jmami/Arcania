@@ -175,6 +175,11 @@ class PlaybackService : MediaSessionService() {
         val stations = radios.associateBy { RADIO_ID_PREFIX + it.id }
         return songs.mapNotNull { song ->
             if (song.id.isRadioId) stations[song.id]?.toMediaItem() else song.toMediaItem(api)
+        }.let { items ->
+            val auto = auto.toSet()
+            // Indices only line up when no saved station went missing.
+            if (auto.isEmpty() || items.size != songs.size) items
+            else items.mapIndexed { i, item -> if (i in auto) item.markedAuto() else item }
         }
     }
 
@@ -190,6 +195,7 @@ class PlaybackService : MediaSessionService() {
                 shuffle = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode,
                 original = player.originalPositions(),
+                auto = items.indices.filter { items[it].isAuto },
             )
         )
     }
@@ -317,7 +323,7 @@ class PlaybackService : MediaSessionService() {
                 val exclude = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
                 val more = runCatching { container.library.continuation(seed, exclude) }.getOrDefault(emptyList())
                 if (more.isNotEmpty() && !player.hasNextMediaItem()) {
-                    player.addMediaItems(more.map { it.toMediaItem(container.api) }.toMutableList())
+                    player.addMediaItems(more.map { it.toMediaItem(container.api).markedAuto() }.toMutableList())
                 }
             } finally {
                 continuing = false
