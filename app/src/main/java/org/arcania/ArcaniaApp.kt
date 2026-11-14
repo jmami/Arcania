@@ -30,6 +30,7 @@ import org.arcania.data.NetworkMonitor
 import org.arcania.data.RadioRepository
 import org.arcania.data.SettingsRepository
 import org.arcania.data.SyncManager
+import org.arcania.data.ServerMonitor
 import org.arcania.data.db.ArcaniaDatabase
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -106,6 +107,10 @@ class AppContainer(val context: Context) {
     val sync = SyncManager(db, api, settings, library, downloads, radios)
 
     val player = PlayerConnection(context, appScope)
+    val server = ServerMonitor(api, settings, network, appScope).also { m ->
+        m.onBack = { appScope.launch { player.retryAfterOutage() } }
+        m.onDown = { appScope.launch { player.pauseForOutage() } }
+    }
 
     init {
         // Sync on login and keep a periodic sync scheduled; wipe local data on logout.

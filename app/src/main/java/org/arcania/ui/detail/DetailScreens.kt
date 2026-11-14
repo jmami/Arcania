@@ -208,6 +208,8 @@ private fun CollectionActions(
     songs: List<Song>,
     source: String,
     starred: Boolean? = null,
+    /** Playlists have their own "available offline" switch, so they hide this. */
+    showDownload: Boolean = true,
     onToggleStar: (() -> Unit)? = null,
 ) {
     val app = LocalContext.current.container
@@ -225,7 +227,7 @@ private fun CollectionActions(
                 Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
             }
         }
-        FilledTonalIconButton(
+        if (showDownload) FilledTonalIconButton(
             onClick = {
                 if (download == GroupDownload.DONE) app.downloads.remove(songs.map { it.id })
                 else { app.downloads.download(songs); app.toast(downloadMsg) }
@@ -242,14 +244,20 @@ private fun CollectionActions(
                 tint = if (download == GroupDownload.DONE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )
         }
-        // Play sits in the middle; holding it adds everything to the queue instead.
+        // Keep Play in the middle: with nothing on the left, "add to playlist" moves there.
+        val playlistLeft = !showDownload && starred == null
+        val addToPlaylistButton = @Composable {
+            FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(44.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist))
+            }
+        }
+        if (playlistLeft) addToPlaylistButton()
+        // Holding Play adds everything to the queue instead.
         HoldToQueuePlayButton(
             onPlay = { app.player.playSongs(songs, source = source) },
             onQueue = { app.player.addToQueue(songs); app.toast(queuedMsg) },
         )
-        FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist))
-        }
+        if (!playlistLeft) addToPlaylistButton()
         FilledTonalIconButton(
             onClick = { app.player.playSongs(songs, shuffle = true, source = source) },
             modifier = Modifier.size(44.dp),
@@ -577,7 +585,7 @@ fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
                     meta = listOf(pluralStringResource(R.plurals.n_songs, songs.size, songs.size), formatTotal(songs.sumOf { it.duration })).joinToString(" · "),
                     placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
                 ) {
-                    CollectionActions(songs, playlist.name)
+                    CollectionActions(songs, playlist.name, showDownload = false)
                     Row(
                         Modifier
                             .padding(horizontal = 24.dp, vertical = 8.dp)

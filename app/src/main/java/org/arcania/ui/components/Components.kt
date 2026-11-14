@@ -28,6 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -190,15 +195,31 @@ fun SongRow(
     val starred = overrides[song.id] ?: song.isStarred
     val excluded by app.library.mixExclusions.collectAsState()
     val menu = LocalSongMenu.current
+    val selection = org.arcania.ui.common.LocalSongSelection.current
+    val selecting = selection.active
+    val selected = selecting && selection.isSelected(song.id)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     Row(
         modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = { menu.open(song) })
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
+            .combinedClickable(
+                onClick = { if (selecting) selection.toggle(song) else onClick() },
+                onLongClick = {
+                    // Long press starts (or extends) a multiple selection.
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    selection.toggle(song)
+                },
+            )
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
+            selecting -> Box(Modifier.size(if (showCover) 48.dp else 32.dp), contentAlignment = Alignment.Center) {
+                if (showCover) CoverArt(song.coverArt, Modifier.size(48.dp).alpha(if (selected) 0.45f else 1f), size = 150)
+                SelectionMark(selected)
+            }
             showCover -> Box(contentAlignment = Alignment.Center) {
                 CoverArt(song.coverArt, Modifier.size(48.dp), size = 150)
                 if (isCurrent) {
@@ -259,9 +280,28 @@ fun SongRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),
         )
-        IconButton(onClick = { menu.open(song) }) {
-            Icon(Icons.Rounded.MoreVert, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconButton(onClick = { menu.open(song) }, enabled = !selecting) {
+            Icon(
+                Icons.Rounded.MoreVert, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (selecting) 0.3f else 1f),
+            )
         }
+    }
+}
+
+/** Round check shown on song rows while selecting. */
+@Composable
+private fun SelectionMark(selected: Boolean) {
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .background(if (selected) primary else Color.Transparent)
+            .border(2.dp, if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
     }
 }
 
@@ -463,4 +503,30 @@ val BeamedNotes: ImageVector by lazy {
             fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
         )
     }.build()
+}
+
+/** Shown while Navidrome does not answer; the button pings it again. */
+@Composable
+fun ServerDownBanner(modifier: Modifier = Modifier) {
+    val server = LocalContext.current.container.server
+    val checking by server.checking.collectAsState()
+    androidx.compose.material3.Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier,
+    ) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudOff, null, Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(org.arcania.R.string.server_unreachable), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(org.arcania.R.string.server_unreachable_desc), style = MaterialTheme.typography.bodySmall)
+            }
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (checking) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
+                else IconButton(onClick = server::retry) { Icon(Icons.Rounded.Refresh, stringResource(org.arcania.R.string.retry)) }
+            }
+        }
+    }
 }

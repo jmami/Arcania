@@ -333,6 +333,11 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 else IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
             }
 
+            val serverUp by app.server.reachable.collectAsState()
+            androidx.compose.animation.AnimatedVisibility(!serverUp && !radio) {
+                org.arcania.ui.components.ServerDownBanner(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            }
+
             // ---- artwork or lyrics
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AnimatedContent(

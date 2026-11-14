@@ -270,6 +270,11 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 listOf(0, 1, 2, 3, 5, 10), settings.prefetchCount,
                 label = { if (it == 0) context.getString(R.string.off) else "$it" },
             ) { v -> app.appScope.launch { app.settings.setPrefetchCount(v) } }
+            ChipSetting(
+                stringResource(R.string.server_timeout), stringResource(R.string.server_timeout_desc),
+                listOf(10, 20, 30, 60, 120), settings.serverTimeoutSec,
+                label = { "$it s" },
+            ) { v -> app.appScope.launch { app.settings.setServerTimeoutSec(v) } }
         }
 
         Group {

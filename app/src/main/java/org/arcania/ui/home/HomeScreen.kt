@@ -1,5 +1,7 @@
 package org.arcania.ui.home
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -158,6 +160,22 @@ fun HomeScreen(contentPadding: PaddingValues) {
     val forgotten by vm.forgotten.collectAsState()
 
     var pickDecade by remember { mutableStateOf(false) }
+    var showGreeting by remember { mutableStateOf(GreetingClock.due()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && GreetingClock.due()) showGreeting = true
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(showGreeting) {
+        if (showGreeting) {
+            GreetingClock.shown()
+            kotlinx.coroutines.delay(3000)
+            showGreeting = false
+        }
+    }
     val greeting = stringResource(
         when (remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }) {
             in 5..12 -> R.string.greeting_morning
@@ -181,7 +199,24 @@ fun HomeScreen(contentPadding: PaddingValues) {
             item {
                 Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(greeting, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                        // The greeting shows for a few seconds when the app is opened
+                        // (or after hours away) and then gives way to the app's name.
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = showGreeting,
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(500)) +
+                                    androidx.compose.animation.slideInVertically { it / 3 }) togetherWith
+                                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400)) +
+                                        androidx.compose.animation.slideOutVertically { -it / 3 })
+                            },
+                            label = "greeting",
+                            modifier = Modifier.weight(1f),
+                        ) { greet ->
+                            Text(
+                                if (greet) greeting else stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.headlineLarge,
+                            )
+                        }
                         IconButton(onClick = nav::openSettings) { Icon(Icons.Rounded.Settings, null) }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -394,3 +429,11 @@ private fun LazyListScope.albumRow(title: Int, albums: List<Album>, onClick: (St
     }
 }
 
+
+/** Remembers when the greeting was last shown (per app process). */
+private object GreetingClock {
+    private const val EVERY_MS = 4 * 60 * 60 * 1000L
+    private var lastShown = 0L
+    fun due() = System.currentTimeMillis() - lastShown > EVERY_MS
+    fun shown() { lastShown = System.currentTimeMillis() }
+}

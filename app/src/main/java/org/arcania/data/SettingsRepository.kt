@@ -56,6 +56,8 @@ data class AppSettings(
     val prefetchCount: Int = 2,
     /** Streaming cache size in MB; applied on the next app start. */
     val cacheSizeMb: Int = 1024,
+    /** Seconds a track may stay loading before the server is reported unreachable. */
+    val serverTimeoutSec: Int = 30,
     val playbackSpeed: Float = 1f,
     /** Last known admin role of the user (admins can manage server radio stations). */
     val isAdmin: Boolean = false,
@@ -82,6 +84,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val pureBlack = booleanPreferencesKey("pure_black")
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
+        val serverTimeout = intPreferencesKey("server_timeout_sec")
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
         val admin = booleanPreferencesKey("is_admin")
     }
@@ -117,6 +120,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             pureBlack = this[Keys.pureBlack] ?: false,
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
+            serverTimeoutSec = this[Keys.serverTimeout] ?: 30,
             playbackSpeed = this[Keys.speed] ?: 1f,
             isAdmin = this[Keys.admin] ?: false,
         )
@@ -173,6 +177,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPureBlack(enabled: Boolean) = context.dataStore.edit { it[Keys.pureBlack] = enabled }
     suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
     suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
+    suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }

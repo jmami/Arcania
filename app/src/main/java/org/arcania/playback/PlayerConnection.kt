@@ -47,6 +47,8 @@ data class PlayerState(
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val speed: Float = 1f,
+    /** The player stopped on an error (typically the server could not be reached). */
+    val error: Boolean = false,
 ) {
     val hasMedia get() = current != null
     /** The current item is a live internet radio stream. */
@@ -135,7 +137,52 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
             hasNext = c.hasNextMediaItem(),
             hasPrevious = c.hasPreviousMediaItem(),
             speed = c.playbackParameters.speed,
+            error = c.playerError != null,
         )
+        watchLoading(c)
+    }
+
+    // ------------------------------------------------------------------ server watchdog
+
+    private var loadingWatch: kotlinx.coroutines.Job? = null
+
+    /**
+     * A track that keeps loading for longer than the configured timeout, or a
+     * playback error, makes the server monitor check whether Navidrome answers.
+     */
+    private fun watchLoading(c: MediaController) {
+        val server = context.container.server
+        val radio = c.currentMediaItem?.isRadio == true
+        if (c.playerError != null && !radio) server.suspect()
+        val stuck = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady && !radio
+        if (!stuck) { loadingWatch?.cancel(); loadingWatch = null; return }
+        if (loadingWatch?.isActive == true) return
+        loadingWatch = scope.launch {
+            delay(context.container.settings.current.serverTimeoutSec * 1000L)
+            val now = controller.value ?: return@launch
+            if (now.playbackState == Player.STATE_BUFFERING && now.playWhenReady) {
+                if (!server.ping()) server.markDown()
+            }
+        }
+    }
+
+    private var resumeAfterOutage = false
+
+    /** The server is down: stop spinning on a track that cannot load. */
+    fun pauseForOutage() = withController {
+        if (currentMediaItem?.isRadio == true) return@withController
+        if (playWhenReady && (playbackState == Player.STATE_BUFFERING || playerError != null)) {
+            resumeAfterOutage = true
+            pause()
+        }
+    }
+
+    /** The server is back: restart playback that failed or was paused while it was down. */
+    fun retryAfterOutage() = withController {
+        if (playerError != null || playbackState == Player.STATE_IDLE) {
+            if (mediaItemCount > 0) prepare()
+        }
+        if (resumeAfterOutage) { resumeAfterOutage = false; play() }
     }
 
     private fun playOrder(timeline: Timeline, shuffle: Boolean): List<Int> {

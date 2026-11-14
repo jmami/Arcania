@@ -195,4 +195,17 @@
     <string name="excluded_from_mixes">Excluida de los mix</string>
     <string name="mixes_and_autoplay">Mix y continuación automática de la cola</string>
     <string name="mix_decade_desc">Elige una década</string>
+    <string name="server_unreachable">Servidor no accesible</string>
+    <string name="server_unreachable_desc">La música no podrá sonar hasta que vuelva a responder</string>
+    <string name="server_timeout">Tiempo de espera del servidor</string>
+    <string name="server_timeout_desc">Cuánto puede tardar en cargar una canción antes de avisar de que el servidor no responde</string>
+    <string name="already_in_playlist_title">Ya está en la playlist</string>
+    <string name="already_in_playlist_one">«%1$s» ya está en «%2$s». ¿Añadirla otra vez?</string>
+    <string name="already_in_playlist_many">%1$d de %2$d canciones ya están en «%3$s».</string>
+    <string name="add_anyway">Añadir igualmente</string>
+    <string name="add_all">Añadir todas</string>
+    <string name="add_only_new">Solo las nuevas</string>
+    <string name="n_selected">%d seleccionadas</string>
+    <string name="select_all">Seleccionar todo</string>
+    <string name="mixed_state">Mixto</string>
 </resources>

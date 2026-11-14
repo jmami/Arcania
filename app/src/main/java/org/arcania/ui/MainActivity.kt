@@ -200,7 +200,16 @@ private fun MainContent(openPlayerRequest: Int) {
     val actions = remember(nav) { NavActionsImpl(nav) }
 
     val statusTint = remember { org.arcania.ui.common.StatusBarTint() }
-    CompositionLocalProvider(LocalNavActions provides actions, org.arcania.ui.common.LocalStatusBarTint provides statusTint) {
+    val selection = remember { org.arcania.ui.common.SongSelection() }
+    // A selection belongs to the list it was made in: drop it on navigation.
+    val backEntry by nav.currentBackStackEntryAsState()
+    LaunchedEffect(backEntry?.id, expanded) { selection.clear() }
+    androidx.activity.compose.BackHandler(enabled = selection.active && !expanded) { selection.clear() }
+    CompositionLocalProvider(
+        LocalNavActions provides actions,
+        org.arcania.ui.common.LocalStatusBarTint provides statusTint,
+        org.arcania.ui.common.LocalSongSelection provides selection,
+    ) {
         SongMenuHost(onNavigate = { expanded = false }) {
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
@@ -210,14 +219,22 @@ private fun MainContent(openPlayerRequest: Int) {
                         Column {
                             val filter by app.library.filter.collectAsState()
                             AnimatedVisibility(filter.offline) { OfflineBanner() }
-                            AnimatedVisibility(
-                                visible = playerState.hasMedia,
-                                enter = slideInVertically { it } + fadeIn(),
-                                exit = slideOutVertically { it } + fadeOut(),
-                            ) {
-                                MiniPlayer(playerState, onExpand = { expanded = true }, modifier = Modifier.padding(bottom = 6.dp))
+                            val serverUp by app.server.reachable.collectAsState()
+                            AnimatedVisibility(!serverUp && !filter.offline) {
+                                org.arcania.ui.components.ServerDownBanner(Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp))
                             }
-                            BottomBar(nav)
+                            if (selection.active) {
+                                org.arcania.ui.components.SelectionActionBar(selection)
+                            } else {
+                                AnimatedVisibility(
+                                    visible = playerState.hasMedia,
+                                    enter = slideInVertically { it } + fadeIn(),
+                                    exit = slideOutVertically { it } + fadeOut(),
+                                ) {
+                                    MiniPlayer(playerState, onExpand = { expanded = true }, modifier = Modifier.padding(bottom = 6.dp))
+                                }
+                                BottomBar(nav)
+                            }
                         }
                     },
                 ) { padding ->
@@ -246,6 +263,12 @@ private fun MainContent(openPlayerRequest: Int) {
                         .windowInsetsTopHeight(WindowInsets.statusBars)
                         .background(barColor)
                 )
+
+                AnimatedVisibility(
+                    visible = selection.active,
+                    enter = slideInVertically { -it } + fadeIn(),
+                    exit = slideOutVertically { -it } + fadeOut(),
+                ) { org.arcania.ui.components.SelectionTopBar(selection) }
 
                 AnimatedVisibility(
                     visible = expanded && playerState.hasMedia,

@@ -196,4 +196,17 @@
     <string name="excluded_from_mixes">Excluded from mixes</string>
     <string name="mixes_and_autoplay">Mixes and automatic queue continuation</string>
     <string name="mix_decade_desc">Pick a decade</string>
+    <string name="server_unreachable">Server not reachable</string>
+    <string name="server_unreachable_desc">Music can\'t play until it answers again</string>
+    <string name="server_timeout">Server timeout</string>
+    <string name="server_timeout_desc">How long a song may keep loading before warning that the server is not reachable</string>
+    <string name="already_in_playlist_title">Already in the playlist</string>
+    <string name="already_in_playlist_one">\"%1$s\" is already in \"%2$s\". Add it again?</string>
+    <string name="already_in_playlist_many">%1$d of %2$d songs are already in \"%3$s\".</string>
+    <string name="add_anyway">Add anyway</string>
+    <string name="add_all">Add all</string>
+    <string name="add_only_new">Only new ones</string>
+    <string name="n_selected">%d selected</string>
+    <string name="select_all">Select all</string>
+    <string name="mixed_state">Mixed</string>
 </resources>

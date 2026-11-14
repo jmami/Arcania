@@ -83,6 +83,9 @@ class SubsonicClient(
 
     // ---------------------------------------------------------------- core
 
+    /** Told whether each request reached the server (false = network-level failure). */
+    @Volatile var reachability: ((Boolean) -> Unit)? = null
+
     private suspend fun call(
         method: String,
         creds: ServerCredentials? = credentials(),
@@ -96,7 +99,13 @@ class SubsonicClient(
             else if (withFolders) folders().forEach { addQueryParameter("musicFolderId", it) }
             params()
         }.build()
-        val response = http.newCall(Request.Builder().url(url).build()).execute()
+        val response = try {
+            http.newCall(Request.Builder().url(url).build()).execute()
+        } catch (e: java.io.IOException) {
+            reachability?.invoke(false)
+            throw e
+        }
+        reachability?.invoke(true)
         response.use {
             if (!it.isSuccessful) throw SubsonicException(it.code, "HTTP ${it.code}")
             val body = it.body.string()

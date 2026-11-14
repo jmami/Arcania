@@ -120,3 +120,23 @@ fun StatusBarColor(color: androidx.compose.ui.graphics.Color) {
     androidx.compose.runtime.SideEffect { tint.set(owner, color) }
     androidx.compose.runtime.DisposableEffect(tint) { onDispose { tint.remove(owner) } }
 }
+
+/**
+ * Songs picked with a long press in any song list. While it is not empty, song
+ * rows toggle instead of playing and a bulk-action bar replaces the bottom bar.
+ */
+class SongSelection {
+    val songs = androidx.compose.runtime.mutableStateListOf<org.arcania.data.api.Song>()
+    val active: Boolean get() = songs.isNotEmpty()
+
+    fun isSelected(id: String) = songs.any { it.id == id }
+
+    fun toggle(song: org.arcania.data.api.Song) {
+        val i = songs.indexOfFirst { it.id == song.id }
+        if (i >= 0) songs.removeAt(i) else songs.add(song)
+    }
+
+    fun clear() = songs.clear()
+}
+
+val LocalSongSelection = staticCompositionLocalOf { SongSelection() }

@@ -225,6 +225,55 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
         onDismiss()
     }
 
+    /** Adds [ids] to [p]; on success closes with a toast. */
+    fun add(p: Playlist, ids: List<String>) {
+        app.appScope.launch {
+            runCatching { app.api.addToPlaylist(p.id, ids) }
+                .onSuccess { finish(p.name) }
+                .onFailure { app.toast(it.message ?: "Error"); onDismiss() }
+        }
+    }
+
+    // Songs already in the chosen playlist: ask before adding them again.
+    var duplicates by remember { mutableStateOf<Pair<Playlist, List<Song>>?>(null) }
+    var checking by remember { mutableStateOf<String?>(null) }
+    fun pick(p: Playlist) {
+        if (checking != null) return
+        checking = p.id
+        app.appScope.launch {
+            val existing = runCatching { app.api.playlist(p.id).entry.map { it.id } }
+                .getOrElse { runCatching { app.library.playlistSongIds(p.id) }.getOrDefault(emptyList()) }
+                .toSet()
+            checking = null
+            val dupes = songs.filter { it.id in existing }
+            if (dupes.isEmpty()) add(p, songs.map { it.id }) else duplicates = p to dupes
+        }
+    }
+
+    duplicates?.let { (p, dupes) ->
+        val fresh = songs.filter { s -> dupes.none { it.id == s.id } }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.already_in_playlist_title)) },
+            text = {
+                Text(
+                    if (songs.size == 1) stringResource(R.string.already_in_playlist_one, songs[0].title, p.name)
+                    else stringResource(R.string.already_in_playlist_many, dupes.size, songs.size, p.name)
+                )
+            },
+            confirmButton = {
+                Row {
+                    if (fresh.isNotEmpty()) TextButton(onClick = { add(p, fresh.map { it.id }) }) { Text(stringResource(R.string.add_only_new)) }
+                    TextButton(onClick = { add(p, songs.map { it.id }) }) {
+                        Text(stringResource(if (songs.size == 1) R.string.add_anyway else R.string.add_all))
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        )
+        return
+    }
+
     if (creating) {
         AlertDialog(
             onDismissRequest = onDismiss,
@@ -263,18 +312,12 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
                 }
                 items(playlists.orEmpty(), key = { it.id }) { p ->
                     Row(
-                        Modifier.fillMaxWidth().clickable {
-                            app.appScope.launch {
-                                runCatching { app.api.addToPlaylist(p.id, songs.map { it.id }) }
-                                    .onSuccess { finish(p.name) }
-                                    .onFailure { app.toast(it.message ?: "Error"); onDismiss() }
-                            }
-                        }.padding(vertical = 8.dp),
+                        Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CoverArt(p.coverArt, Modifier.size(40.dp), size = 120)
                         Spacer(Modifier.width(16.dp))
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount),
@@ -282,6 +325,7 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        if (checking == p.id) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 }
             }
