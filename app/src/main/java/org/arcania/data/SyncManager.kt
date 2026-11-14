@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.room.withTransaction
+import org.arcania.data.api.AlbumListType
 import org.arcania.container
 import org.arcania.data.api.SubsonicClient
 import org.arcania.data.db.ArtistFolderEntity
@@ -56,78 +58,135 @@ class SyncManager(
         _state.value = SyncState(running = true, step = step, count = count)
     }
 
-    suspend fun sync(): Result<Unit> {
+    /**
+     * @param full download the whole library even if the server reports no
+     * new scan (the manual "Sync now" button).
+     */
+    suspend fun sync(full: Boolean = false): Result<Unit> {
         if (mutex.isLocked) return Result.success(Unit)
         return mutex.withLock {
-            runCatching { doSync() }
+            runCatching { doSync(full) }
                 .onSuccess { _state.value = SyncState() }
                 .onFailure { _state.value = SyncState(error = it.message ?: it.javaClass.simpleName) }
         }
     }
 
-    private suspend fun doSync() {
-        if (settings.current.credentials == null) return
+    private suspend fun doSync(force: Boolean) {
+        val current = settings.current
+        if (current.credentials == null) return
         val stamp = System.currentTimeMillis()
         library.flushPending()
 
         report(SyncStep.LIBRARIES)
         val folders = api.musicFolders()
-        db.folders().upsertAll(folders.map { FolderEntity(it.id, it.name ?: it.id) })
-        db.folders().deleteOthers(folders.map { it.id })
+        // The library only changes when the server scans. Navidrome reports when
+        // that happened, so an unchanged stamp means a light pass is enough.
+        val scan = api.scanStatus()
+        val fingerprint = scan?.takeIf { !it.scanning && it.lastScan != null }
+            ?.let { "${it.lastScan}|${it.count}|${folders.joinToString(",") { f -> f.id }}" }
+        val stale = stamp - current.lastFullSync > FULL_EVERY
+        // Mid-scan the library is half written: wait for the scan to finish.
+        val scanning = scan?.scanning == true
+        val needFull = force || stale || (!scanning && (fingerprint == null || fingerprint != current.libraryFingerprint))
 
-        var albums = 0
-        for (f in folders) {
-            var offset = 0
-            while (true) {
-                val page = api.albumPage(f.id, offset, PAGE)
-                db.albums().upsertAll(page.map { it.toEntity(f.id, stamp) })
-                albums += page.size; offset += page.size
-                report(SyncStep.ALBUMS, albums)
-                if (page.size < PAGE) break
-            }
-        }
-
-        var songs = 0
-        for (f in folders) {
-            var offset = 0
-            while (true) {
-                val page = api.songPage(f.id, offset, PAGE)
-                db.songs().upsertAll(page.map { it.toEntity(f.id, stamp) })
-                songs += page.size; offset += page.size
-                report(SyncStep.SONGS, songs)
-                if (page.size < PAGE) break
-            }
-        }
-
-        report(SyncStep.ARTISTS)
-        db.artists().clearFolders()
-        var artists = 0
-        for (f in folders) {
-            val list = api.artistsIn(f.id)
-            db.artists().upsertAll(list.map { it.toEntity(stamp) })
-            db.artists().insertFolders(list.map { ArtistFolderEntity(it.id, f.id) })
-            artists += list.size
-            report(SyncStep.ARTISTS, artists)
-        }
+        if (needFull) fullLibrary(folders, stamp) else lightLibrary(folders, stamp)
+        android.util.Log.i("ArcaniaSync", "${if (needFull) "full" else "light"} library pass in ${System.currentTimeMillis() - stamp} ms")
 
         syncPlaylists(stamp)
         radios.sync()
-
-        report(SyncStep.CLEANUP)
-        // Only prune when the server actually answered with content.
-        if (songs > 0 || albums > 0) {
-            downloads.removeNow(db.songs().staleIds(stamp))
-            db.songs().deleteStale(stamp)
-            db.albums().deleteStale(stamp)
-            db.artists().deleteStale(stamp)
-        }
 
         // Offline playlists: download whatever was added on the server.
         val offlineSongs = db.playlists().offline().flatMap { db.playlists().songIds(it.id) }.distinct()
         if (offlineSongs.isNotEmpty()) {
             downloads.download(db.songs().byIds(offlineSongs).map { it.toSong() })
         }
+        if (needFull) settings.setFullSync(fingerprint.orEmpty(), stamp)
         settings.setLastSync(System.currentTimeMillis())
+    }
+
+    /**
+     * Downloads everything into memory first and writes it in one transaction,
+     * so lists like "Recently added" change once, at the end, instead of
+     * filling up page by page while the sync runs.
+     */
+    private suspend fun fullLibrary(folders: List<org.arcania.data.api.MusicFolder>, stamp: Long) {
+        val albums = ArrayList<org.arcania.data.db.AlbumEntity>()
+        for (f in folders) {
+            var offset = 0
+            while (true) {
+                val page = api.albumPage(f.id, offset, PAGE)
+                page.mapTo(albums) { it.toEntity(f.id, stamp) }
+                offset += page.size
+                report(SyncStep.ALBUMS, albums.size)
+                if (page.size < PAGE) break
+            }
+        }
+
+        val songs = ArrayList<org.arcania.data.db.SongEntity>()
+        for (f in folders) {
+            var offset = 0
+            while (true) {
+                val page = api.songPage(f.id, offset, PAGE)
+                page.mapTo(songs) { it.toEntity(f.id, stamp) }
+                offset += page.size
+                report(SyncStep.SONGS, songs.size)
+                if (page.size < PAGE) break
+            }
+        }
+
+        report(SyncStep.ARTISTS)
+        val artists = LinkedHashMap<String, org.arcania.data.db.ArtistEntity>()
+        val artistFolders = ArrayList<ArtistFolderEntity>()
+        for (f in folders) {
+            val list = api.artistsIn(f.id)
+            list.forEach { artists[it.id] = it.toEntity(stamp) }
+            list.mapTo(artistFolders) { ArtistFolderEntity(it.id, f.id) }
+            report(SyncStep.ARTISTS, artists.size)
+        }
+
+        report(SyncStep.CLEANUP)
+        // Only prune when the server actually answered with content.
+        val prune = songs.isNotEmpty() || albums.isNotEmpty()
+        val gone = if (prune) {
+            val seen = songs.mapTo(HashSet()) { it.id }
+            db.songs().staleIds(stamp).filter { it !in seen }
+        } else emptyList()
+        db.withTransaction {
+            db.folders().upsertAll(folders.map { FolderEntity(it.id, it.name ?: it.id) })
+            db.folders().deleteOthers(folders.map { it.id })
+            songs.chunked(CHUNK).forEach { db.songs().upsertAll(it) }
+            albums.chunked(CHUNK).forEach { db.albums().upsertAll(it) }
+            db.artists().clearFolders()
+            artists.values.chunked(CHUNK).forEach { db.artists().upsertAll(it) }
+            artistFolders.chunked(CHUNK).forEach { db.artists().insertFolders(it) }
+            if (prune) {
+                db.songs().deleteStale(stamp)
+                db.albums().deleteStale(stamp)
+                db.artists().deleteStale(stamp)
+            }
+        }
+        if (gone.isNotEmpty()) downloads.removeNow(gone)
+    }
+
+    /**
+     * No new scan on the server: only refresh what changes without one, i.e.
+     * favourites and what was played recently (possibly from another client).
+     */
+    private suspend fun lightLibrary(folders: List<org.arcania.data.api.MusicFolder>, stamp: Long) {
+        report(SyncStep.ALBUMS)
+        val albums = folders.flatMap { f ->
+            (api.albumListIn(f.id, AlbumListType.RECENT, ACTIVITY) + api.albumListIn(f.id, AlbumListType.FREQUENT, ACTIVITY))
+                .map { it.toEntity(f.id, stamp) }
+        }.distinctBy { it.id }
+        val starred = api.starredAll()
+        // Only touch albums the database already has; new ones need a scan anyway.
+        val known = db.albums().existingIds(albums.map { it.id }).toSet()
+        db.withTransaction {
+            albums.filter { it.id in known }.chunked(CHUNK).forEach { db.albums().upsertAll(it) }
+            db.songs().clearStarred(); starred.song.map { it.id }.chunked(CHUNK).forEach { db.songs().markStarred(it) }
+            db.albums().clearStarred(); starred.album.map { it.id }.chunked(CHUNK).forEach { db.albums().markStarred(it) }
+            db.artists().clearStarred(); starred.artist.map { it.id }.chunked(CHUNK).forEach { db.artists().markStarred(it) }
+        }
     }
 
     /** Playlists only: cheap enough to run after every playlist edit. */
@@ -157,6 +216,10 @@ class SyncManager(
 
     companion object {
         private const val PAGE = 500
+        private const val CHUNK = 500
+        private const val ACTIVITY = 60
+        /** Safety net: a full pass at least once a week even without new scans. */
+        private const val FULL_EVERY = 7L * 24 * 3600 * 1000
         private const val PERIODIC = "library-sync"
         private const val ONCE = "library-sync-now"
 

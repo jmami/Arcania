@@ -58,6 +58,9 @@ data class AppSettings(
     val cacheSizeMb: Int = 1024,
     /** Seconds a track may stay loading before the server is reported unreachable. */
     val serverTimeoutSec: Int = 30,
+    /** Server scan stamp seen by the last full sync; unchanged means the library did not change. */
+    val libraryFingerprint: String = "",
+    val lastFullSync: Long = 0,
     val playbackSpeed: Float = 1f,
     /** Last known admin role of the user (admins can manage server radio stations). */
     val isAdmin: Boolean = false,
@@ -85,6 +88,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val serverTimeout = intPreferencesKey("server_timeout_sec")
+        val fingerprint = androidx.datastore.preferences.core.stringPreferencesKey("library_fingerprint")
+        val lastFullSync = androidx.datastore.preferences.core.longPreferencesKey("last_full_sync")
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
         val admin = booleanPreferencesKey("is_admin")
     }
@@ -121,6 +126,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
             serverTimeoutSec = this[Keys.serverTimeout] ?: 30,
+            libraryFingerprint = this[Keys.fingerprint] ?: "",
+            lastFullSync = this[Keys.lastFullSync] ?: 0,
             playbackSpeed = this[Keys.speed] ?: 1f,
             isAdmin = this[Keys.admin] ?: false,
         )
@@ -160,6 +167,8 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             it.remove(Keys.credentials)
             it.remove(Keys.folders)
             it.remove(Keys.lastSync)
+            it.remove(Keys.fingerprint)
+            it.remove(Keys.lastFullSync)
             it.remove(Keys.offline)
         }
     }
@@ -181,4 +190,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
+    suspend fun setFullSync(fingerprint: String, time: Long) = context.dataStore.edit {
+        it[Keys.fingerprint] = fingerprint; it[Keys.lastFullSync] = time
+    }
 }

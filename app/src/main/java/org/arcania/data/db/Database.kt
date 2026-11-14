@@ -99,12 +99,15 @@ interface SongDao {
     suspend fun markPlayed(id: String, time: Long)
 
     @Query("UPDATE songs SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
+    @Query("UPDATE songs SET starred = 0 WHERE starred = 1") suspend fun clearStarred()
+    @Query("UPDATE songs SET starred = 1 WHERE id IN (:ids)") suspend fun markStarred(ids: List<String>)
 }
 
 @Dao
 interface AlbumDao {
     @Upsert suspend fun upsertAll(items: List<AlbumEntity>)
     @Query("DELETE FROM albums WHERE syncStamp < :stamp") suspend fun deleteStale(stamp: Long)
+    @Query("SELECT id FROM albums WHERE id IN (:ids)") suspend fun existingIds(ids: List<String>): List<String>
 
     @Query("SELECT * FROM albums WHERE id = :id") fun get(id: String): Flow<AlbumEntity?>
     @Query("SELECT COUNT(*) FROM albums") fun count(): Flow<Int>
@@ -147,6 +150,8 @@ interface AlbumDao {
     suspend fun markPlayed(id: String, time: Long)
 
     @Query("UPDATE albums SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
+    @Query("UPDATE albums SET starred = 0 WHERE starred = 1") suspend fun clearStarred()
+    @Query("UPDATE albums SET starred = 1 WHERE id IN (:ids)") suspend fun markStarred(ids: List<String>)
 }
 
 @Dao
@@ -171,6 +176,8 @@ interface ArtistDao {
     fun search(q: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<ArtistEntity>>
 
     @Query("UPDATE artists SET starred = :starred WHERE id = :id") suspend fun setStarred(id: String, starred: Boolean)
+    @Query("UPDATE artists SET starred = 0 WHERE starred = 1") suspend fun clearStarred()
+    @Query("UPDATE artists SET starred = 1 WHERE id IN (:ids)") suspend fun markStarred(ids: List<String>)
 }
 
 @Dao

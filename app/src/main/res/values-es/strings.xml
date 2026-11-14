@@ -208,4 +208,8 @@
     <string name="n_selected">%d seleccionadas</string>
     <string name="select_all">Seleccionar todo</string>
     <string name="mixed_state">Mixto</string>
+    <string name="recent_playlists">Modificadas recientemente</string>
+    <string name="all_playlists">Todas</string>
+    <string name="search_playlists">Buscar playlist</string>
+    <string name="clear">Borrar</string>
 </resources>

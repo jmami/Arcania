@@ -116,7 +116,7 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 else -> stringResource(R.string.sync_never)
             }
             Item(Icons.Rounded.Sync, stringResource(R.string.sync_now), subtitle) {
-                if (!sync.running) app.appScope.launch(Dispatchers.IO) { app.sync.sync() }
+                if (!sync.running) app.appScope.launch(Dispatchers.IO) { app.sync.sync(full = true) }
             }
             if (sync.running) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp))
         }

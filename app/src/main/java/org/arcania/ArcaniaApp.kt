@@ -118,10 +118,12 @@ class AppContainer(val context: Context) {
             settings.settings.map { it.credentials }.distinctUntilChanged().collect { creds ->
                 if (creds != null) {
                     SyncManager.schedule(context)
-                    // Full sync on login, and at start-up if the last one is more than an hour old.
-                    val stale = System.currentTimeMillis() - settings.current.lastSync > 3600_000L
-                    if (stale || db.songs().countUnindexed() > 0) {
-                        appScope.launch(Dispatchers.IO) { sync.sync() }
+                    // Sync on login, and at start-up if the last one is over 15 minutes old.
+                    // It is a light pass unless the server scanned since the last full one.
+                    val stale = System.currentTimeMillis() - settings.current.lastSync > 15 * 60_000L
+                    val unindexed = db.songs().countUnindexed() > 0
+                    if (stale || unindexed) {
+                        appScope.launch(Dispatchers.IO) { sync.sync(full = unindexed) }
                     }
                 } else {
                     SyncManager.cancel(context)

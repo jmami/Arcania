@@ -209,6 +209,9 @@ class SubsonicClient(
     suspend fun randomSongs(size: Int = 100): List<Song> =
         call("getRandomSongs", withFolders = true) { p("size", size) }.randomSongs?.song.orEmpty()
 
+    /** Starred items across every library (not just the selected ones). */
+    suspend fun starredAll(): Starred = call("getStarred2").starred2 ?: Starred()
+
     suspend fun starred(): Starred = call("getStarred2", withFolders = true).starred2 ?: Starred()
 
     suspend fun setStarred(id: String, starred: Boolean, kind: StarKind = StarKind.SONG) {
@@ -230,6 +233,11 @@ class SubsonicClient(
             p("query", ""); p("artistCount", 0); p("albumCount", 0)
             p("songCount", size); p("songOffset", offset)
         }.searchResult3?.song.orEmpty()
+
+    suspend fun scanStatus(): ScanStatus? = runCatching { call("getScanStatus").scanStatus }.getOrNull()
+
+    suspend fun albumListIn(folderId: String, type: AlbumListType, size: Int): List<Album> =
+        call("getAlbumList2", folderOverride = folderId) { p("type", type.apiValue); p("size", size) }.albumList2?.album.orEmpty()
 
     suspend fun artistsIn(folderId: String): List<Artist> =
         call("getArtists", folderOverride = folderId).artists?.index.orEmpty().flatMap { it.artist }

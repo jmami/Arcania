@@ -301,18 +301,24 @@ private fun OfflineBanner() {
 
 @Composable
 private fun BottomBar(nav: NavHostController) {
-    val entry by nav.currentBackStackEntryAsState()
-    val destination = entry?.destination
+    // Inner screens (album, artist, settings…) belong to the tab they were opened
+    // from: the closest top-level destination below them in the back stack.
+    val stack by nav.currentBackStack.collectAsState()
+    val owner = stack.lastOrNull { e -> topLevel.any { e.destination.hasRoute(it.type) } }
+        ?.let { e -> topLevel.first { e.destination.hasRoute(it.type) } }
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
     ) {
         topLevel.forEach { item ->
-            val selected = destination?.hierarchy?.any { it.hasRoute(item.type) } == true
+            val selected = owner == item
             NavigationBarItem(
                 selected = selected,
                 onClick = {
-                    nav.navigate(item.route) {
+                    if (selected) {
+                        // Tapping the current tab again goes back to its first screen.
+                        nav.popBackStack(item.route, inclusive = false)
+                    } else nav.navigate(item.route) {
                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true

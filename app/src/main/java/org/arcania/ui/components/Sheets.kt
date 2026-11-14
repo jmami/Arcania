@@ -17,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -295,37 +297,62 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
         return
     }
 
+    // With many playlists: a search field and the recently edited ones on top.
+    val all = playlists.orEmpty()
+    val large = all.size >= MANY_PLAYLISTS
+    var query by remember { mutableStateOf("") }
+    val needle = org.arcania.data.db.normalizeSearch(query.trim())
+    val shown = remember(all, needle) {
+        if (needle.isEmpty()) all.sortedBy { it.name.lowercase() }
+        else all.filter { org.arcania.data.db.normalizeSearch(it.name).contains(needle) }.sortedBy { it.name.lowercase() }
+    }
+    val recent = remember(all) {
+        all.filter { it.changed != null }.sortedByDescending { org.arcania.data.db.parseDate(it.changed) ?: 0L }.take(3)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_to_playlist)) },
         text = {
-            LazyColumn(Modifier.heightIn(max = 380.dp)) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(16.dp))
-                        Text(stringResource(R.string.new_playlist), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    }
+            Column {
+                if (large) {
+                    OutlinedTextField(
+                        query, { query = it },
+                        singleLine = true,
+                        placeholder = { Text(stringResource(R.string.search_playlists)) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.clear))
+                            }
+                        },
+                        shape = MaterialTheme.shapes.extraLarge,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    )
                 }
-                items(playlists.orEmpty(), key = { it.id }) { p ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CoverArt(p.coverArt, Modifier.size(40.dp), size = 120)
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    if (needle.isEmpty()) item {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(16.dp))
+                            Text(stringResource(R.string.new_playlist), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                         }
-                        if (checking == p.id) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                    if (large && needle.isEmpty() && recent.isNotEmpty()) {
+                        item { PickerHeader(stringResource(R.string.recent_playlists)) }
+                        items(recent, key = { "recent-" + it.id }) { p -> PlaylistPickRow(p, checking == p.id) { pick(p) } }
+                        item { PickerHeader(stringResource(R.string.all_playlists)) }
+                    }
+                    items(shown, key = { it.id }) { p -> PlaylistPickRow(p, checking == p.id) { pick(p) } }
+                    if (needle.isNotEmpty() && shown.isEmpty()) item {
+                        Text(
+                            stringResource(R.string.no_results),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
+                        )
                     }
                 }
             }
@@ -333,6 +360,39 @@ fun AddToPlaylistDialog(songs: List<Song>, onDismiss: () -> Unit) {
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** From this many playlists on, the picker shows a search field and the recent ones. */
+private const val MANY_PLAYLISTS = 6
+
+@Composable
+private fun PickerHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun PlaylistPickRow(p: Playlist, checking: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(p.coverArt, Modifier.size(40.dp), size = 120)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (checking) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+    }
 }
 
 /** Lets the user pick which Navidrome libraries (music folders) to browse. */

@@ -8,6 +8,8 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 - **Inicio** estilo Symfonium: mix de pistas, mix de álbumes, mix de favoritos, mix por década (selector de década) y por género;
   álbumes y canciones añadidos recientemente, últimos reproducidos, artistas aleatorios, más escuchados y "redescubre".
 - **Base de datos local (Room) sincronizada con el servidor**: al iniciar sesión, cada 6 h y bajo demanda.
+  Es incremental: solo descarga la biblioteca entera si Navidrome ha escaneado desde la última vez (o una vez por
+  semana); si no, solo actualiza favoritos y escuchas. Los cambios se aplican de golpe al terminar.
   Toda la navegación y la búsqueda se sirven desde la BD local: instantáneo y con muchas menos peticiones.
 - **Modo sin conexión** (manual o automático sin red): solo muestra y reproduce lo descargado.
   Favoritos y reproducciones hechos sin conexión se envían al servidor al recuperar la red.
@@ -26,7 +28,9 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
   cambia con un fundido.
 - **Selección múltiple**: mantén pulsada una canción en cualquier lista para seleccionar varias y reproducirlas
   a continuación, añadirlas a la cola o a una playlist, descargarlas o incluirlas/excluirlas de los mix.
-- Al añadir a una playlist avisa si alguna canción ya estaba (añadir igualmente o solo las nuevas).
+- Al añadir a una playlist avisa si alguna canción ya estaba (añadir igualmente o solo las nuevas). Con 6 o más
+  playlists el diálogo muestra un buscador y las 3 modificadas más recientemente.
+- **Barra inferior**: las pantallas interiores mantienen marcada su pestaña; pulsarla otra vez vuelve a su inicio.
 - **Servidor caído**: si Navidrome no responde (o una canción no carga en el tiempo configurado, 30 s por defecto)
   aparece un aviso con botón de reintentar; la reproducción se pausa y se reanuda sola cuando el servidor vuelve.
 - En álbumes, artistas y playlists, **mantén pulsado Play 1,5 s** para añadirlo todo a la cola (el botón se va rellenando).

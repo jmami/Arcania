@@ -46,6 +46,16 @@ data class SubsonicResponse(
     val internetRadioStations: InternetRadioStations? = null,
     val user: SubsonicUser? = null,
     val song: Song? = null,
+    val scanStatus: ScanStatus? = null,
+)
+
+@Serializable
+data class ScanStatus(
+    val scanning: Boolean = false,
+    val count: Long = 0,
+    val folderCount: Long = 0,
+    /** Navidrome extension: when the last scan finished. */
+    val lastScan: String? = null,
 )
 
 @Serializable
