@@ -699,37 +699,9 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
     val nav = LocalNavActions.current
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val showSearch = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun closeSearch() { query = ""; showSearch.value = false }
     androidx.activity.compose.BackHandler(enabled = showSearch.value) { closeSearch() }
-
-    // Pulling the grid down while it is already at the top reveals the search field.
-    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-    val pullToSearch = remember(threshold) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            var pull = 0f
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f && !showSearch.value) {
-                    pull += available.y
-                    if (pull >= threshold) {
-                        pull = 0f
-                        showSearch.value = true
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
-                    }
-                } else pull = 0f
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
-                pull = 0f
-                return androidx.compose.ui.unit.Velocity.Zero
-            }
-        }
-    }
+    val pullToSearch = org.arcania.ui.components.rememberPullToSearch(showSearch)
 
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -737,42 +709,23 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
             style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 12.dp, bottom = 8.dp),
         )
-        androidx.compose.animation.AnimatedVisibility(showSearch.value) {
-            androidx.compose.material3.OutlinedTextField(
-                query, { query = it },
-                singleLine = true,
-                placeholder = { Text(stringResource(R.string.search_playlists)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    IconButton(onClick = ::closeSearch) { Icon(Icons.Rounded.Close, stringResource(R.string.clear)) }
-                },
-                shape = MaterialTheme.shapes.extraLarge,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus),
-            )
-            // Pulled on purpose: ready to type straight away.
-            androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
-        }
+        org.arcania.ui.components.PullSearchField(
+            showSearch.value, query, { query = it }, stringResource(R.string.search_playlists), ::closeSearch,
+        )
         val all = playlists ?: run { org.arcania.ui.components.CenteredLoading(); return@Column }
         if (all.isEmpty()) {
             if (sync.running) org.arcania.ui.components.CenteredLoading()
             else org.arcania.ui.components.MessageBox(stringResource(R.string.empty), Icons.AutoMirrored.Rounded.QueueMusic)
             return@Column
         }
-        val needle = foldForSearch(query.trim())
-        val list = if (needle.isEmpty()) all else all.filter { foldForSearch(it.playlist.name).contains(needle) }
+        val needle = org.arcania.data.db.normalizeSearch(query.trim())
+        val list = if (needle.isEmpty()) all else all.filter { org.arcania.data.db.normalizeSearch(it.playlist.name).contains(needle) }
         if (list.isEmpty()) {
             org.arcania.ui.components.MessageBox(stringResource(R.string.no_results), Icons.Rounded.Search)
             return@Column
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-            // The chosen count fills the phone's short side; wider screens (landscape)
-            // fit more covers of that same size instead of making them bigger.
-            val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val portraitWidth = minOf(config.screenWidthDp, config.screenHeightDp).dp
-            val gap = 14.dp
-            val n = settings.playlistColumns.coerceIn(1, 6)
-            val cell = (portraitWidth - 32.dp - gap * (n - 1)) / n
-            val columns = maxOf(n, ((maxWidth - 32.dp + gap) / (cell + gap)).toInt())
+            val columns = org.arcania.ui.components.coverGridColumns(maxWidth, settings.playlistColumns)
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize().nestedScroll(pullToSearch),
@@ -817,6 +770,4 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
     }
 }
 
-/** Lower-case without accents, so "cancion" finds "Canción". */
-private fun foldForSearch(text: String): String =
-    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
+

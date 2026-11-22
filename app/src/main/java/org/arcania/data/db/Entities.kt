@@ -220,3 +220,7 @@ fun Playlist.toEntity(offline: Boolean, stamp: Long) =
 fun RadioEntity.toStation() = org.arcania.data.api.RadioStation(id, name, streamUrl, homePageUrl)
 
 fun PlaylistEntity.toPlaylist() = Playlist(id, name, comment, owner, songCount, duration, coverArt, changed)
+
+/** Query results. */
+data class YearBucket(val decade: Int, val count: Int)
+data class GenreCount(val genre: String, val count: Int)

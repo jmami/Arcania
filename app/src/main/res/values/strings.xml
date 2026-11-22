@@ -231,8 +231,12 @@
     <string name="mix_by_year">Year (±3)</string>
     <string name="mix_by_similar">Similar (server)</string>
     <string name="auto_added">Added automatically</string>
-    <string name="playlist_columns">Playlists per row</string>
-    <string name="playlist_columns_desc">Covers per row in the Playlists tab (in portrait)</string>
+    <string name="playlist_columns">Covers per row</string>
+    <string name="playlist_columns_desc">Playlists and albums per row in portrait</string>
+    <string name="search_albums">Search albums</string>
+    <string name="search_artists">Search artists</string>
+    <string name="search_songs">Search songs</string>
+    <string name="search_favourites">Search favourites</string>
     <string name="play_on_bluetooth">Play when headphones connect</string>
     <string name="play_on_bluetooth_desc">Resume playback when Bluetooth headphones or a speaker connect</string>
 

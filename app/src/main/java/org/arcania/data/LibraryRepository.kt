@@ -100,6 +100,7 @@ class LibraryRepository(
     // ------------------------------------------------------------------ songs
 
     fun songs(limit: Int) = filtered { f -> db.songs().all(f.all, f.folders, f.offline, limit) }.map { l -> l.map { it.toSong() } }
+    fun songTitles() = filtered { f -> db.songs().titles(f.all, f.folders, f.offline) }
     fun starredSongs() = filtered { f -> db.songs().starred(f.all, f.folders, f.offline) }.map { l -> l.map { it.toSong() } }
     fun recentlyAddedSongs(limit: Int = 20) = filtered { f -> db.songs().recentlyAdded(f.all, f.folders, f.offline, limit) }.map { l -> l.map { it.toSong() } }
     fun decades() = filtered { f -> db.songs().decades(f.all, f.folders, f.offline) }
@@ -115,7 +116,7 @@ class LibraryRepository(
 
     // ------------------------------------------------------------------ search
 
-    fun searchSongs(q: String) = filtered { f -> db.songs().search(org.arcania.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 50) }.map { l -> l.map { it.toSong() } }
+    fun searchSongs(q: String, limit: Int = 50) = filtered { f -> db.songs().search(org.arcania.data.db.normalizeSearch(q), f.all, f.folders, f.offline, limit) }.map { l -> l.map { it.toSong() } }
     fun searchAlbums(q: String) = filtered { f -> db.albums().search(org.arcania.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 30) }.map { l -> l.map { it.toAlbum() } }
     fun searchArtists(q: String) = filtered { f -> db.artists().search(org.arcania.data.db.normalizeSearch(q), f.all, f.folders, f.offline, 20) }.map { l -> l.map { it.toArtist() } }
 
