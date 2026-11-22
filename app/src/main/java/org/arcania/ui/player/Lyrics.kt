@@ -53,6 +53,12 @@ private sealed interface LyricsState {
 @Composable
 fun LyricsView(song: Song, modifier: Modifier = Modifier, contentColor: Color = Color.White) {
     val app = LocalContext.current.container
+    // Reading along: keep the screen awake while the lyrics are on screen.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
     val state by produceState<LyricsState>(LyricsState.Loading, song.id) {
         val cached = lyricsCache.get(song.id)
         val list = cached ?: runCatching { app.api.lyrics(song) }.getOrDefault(emptyList()).also {

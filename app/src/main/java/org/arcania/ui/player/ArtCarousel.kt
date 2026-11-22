@@ -55,6 +55,7 @@ import org.arcania.playback.qid
 import org.arcania.playback.stationName
 import org.arcania.ui.components.CoverArt
 import androidx.compose.material.icons.rounded.Album
+import org.arcania.ui.components.BeamedNotes
 import kotlin.math.abs
 
 /** Horizontal position of the artwork strip; survives the track switch it triggers. */
@@ -192,7 +193,7 @@ private fun ArtPage(item: MediaItem, side: Dp) {
             url = item.mediaMetadata.artworkUri?.toString(),
             size = 800,
             shape = MaterialTheme.shapes.extraLarge,
-            placeholder = androidx.compose.material.icons.Icons.Rounded.Album,
+            placeholder = BeamedNotes,
         )
     }
 }
