@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -115,6 +116,8 @@ import kotlin.reflect.KClass
 @Serializable data class AlbumRoute(val id: String)
 @Serializable data class ArtistRoute(val id: String)
 @Serializable data class PlaylistRoute(val id: String)
+@Serializable data object PodcastsRoute
+@Serializable data class PodcastRoute(val id: Long)
 
 private data class TopLevel(val route: Any, val type: KClass<*>, val icon: ImageVector, val label: Int)
 
@@ -122,6 +125,7 @@ private val topLevel = listOf(
     TopLevel(HomeRoute, HomeRoute::class, Icons.Rounded.Home, R.string.nav_home),
     TopLevel(LibraryRoute, LibraryRoute::class, Icons.Rounded.LibraryMusic, R.string.nav_library),
     TopLevel(PlaylistsRoute, PlaylistsRoute::class, Icons.AutoMirrored.Rounded.QueueMusic, R.string.nav_playlists),
+    TopLevel(PodcastsRoute, PodcastsRoute::class, Icons.Rounded.Podcasts, R.string.nav_podcasts),
     TopLevel(SearchRoute, SearchRoute::class, Icons.Rounded.Search, R.string.nav_search),
 )
 
@@ -283,6 +287,8 @@ private fun MainContent(openPlayerRequest: Int) {
                         composable<AlbumRoute> { AlbumScreen(it.toRoute<AlbumRoute>().id, content) }
                         composable<ArtistRoute> { ArtistScreen(it.toRoute<ArtistRoute>().id, content) }
                         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id, content) }
+                        composable<PodcastsRoute> { org.arcania.ui.podcast.PodcastsScreen(content) }
+                        composable<PodcastRoute> { org.arcania.ui.podcast.PodcastScreen(it.toRoute<PodcastRoute>().id, content) }
                     }
                 }
               }
@@ -357,6 +363,13 @@ private fun NavHostController.openTab(item: TopLevel, selected: Boolean) {
 }
 
 /** Landscape replacement for [BottomBar]: the same tabs, stacked on the left edge. */
+/** The tabs shown: Podcasts can be hidden in the settings. */
+@Composable
+private fun visibleTabs(): List<TopLevel> {
+    val show = androidx.compose.ui.platform.LocalContext.current.container.settings.settings.collectAsState().value.showPodcasts
+    return remember(show) { if (show) topLevel else topLevel.filter { it.route != PodcastsRoute } }
+}
+
 @Composable
 private fun SideRail(nav: NavHostController) {
     val owner = currentTab(nav)
@@ -366,7 +379,7 @@ private fun SideRail(nav: NavHostController) {
             .only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
     ) {
         Spacer(Modifier.weight(1f))
-        topLevel.forEach { item ->
+        visibleTabs().forEach { item ->
             val selected = owner == item
             NavigationRailItem(
                 selected = selected,
@@ -393,7 +406,7 @@ private fun BottomBar(nav: NavHostController) {
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
     ) {
-        topLevel.forEach { item ->
+        visibleTabs().forEach { item ->
             val selected = owner == item
             NavigationBarItem(
                 selected = selected,
@@ -429,6 +442,7 @@ private class NavActionsImpl(private val nav: NavHostController) : NavActions {
     override fun openPlaylist(id: String) = nav.navigate(PlaylistRoute(id))
     override fun openSettings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
     override fun openRadio() = nav.navigate(RadioRoute) { launchSingleTop = true }
+    override fun openPodcast(id: Long) = nav.navigate(PodcastRoute(id))
     override fun back() { nav.popBackStack() }
 }
 

@@ -164,3 +164,80 @@ fun MediaItem.withStreamTitle(streamTitle: String?): MediaItem {
         mediaMetadata.buildUpon().setTitle(title).setArtist(subtitle).build()
     ).build()
 }
+
+// ---------------------------------------------------------------------------- podcasts
+
+const val PODCAST_ID_PREFIX = "podcast:"
+private const val EXTRA_PODCAST_ID = "podcastId"
+private const val EXTRA_PODCAST_TITLE = "podcastTitle"
+
+val MediaItem.isPodcast: Boolean get() = mediaId.startsWith(PODCAST_ID_PREFIX)
+val String.isPodcastId: Boolean get() = startsWith(PODCAST_ID_PREFIX)
+
+/** Episode id of a podcast item (null for songs and radio). */
+val MediaItem.episodeId: Long? get() = mediaId.episodeId
+val String.episodeId: Long? get() = if (isPodcastId) removePrefix(PODCAST_ID_PREFIX).toLongOrNull() else null
+val MediaItem.podcastId: Long? get() = mediaMetadata.extras?.getLong(EXTRA_PODCAST_ID, -1L)?.takeIf { it >= 0 }
+
+/** Audio URL of a podcast item, kept in the metadata so it survives crossing the session binder. */
+val MediaItem.episodeAudioUrl: String? get() = mediaMetadata.extras?.getString(EXTRA_STREAM)
+
+/** What is needed to rebuild a queued episode after the process was killed. */
+@kotlinx.serialization.Serializable
+data class SavedEpisode(
+    val id: Long,
+    val podcastId: Long,
+    val title: String,
+    val podcastTitle: String,
+    val audioUrl: String,
+    val imageUrl: String? = null,
+    val durationSec: Int = 0,
+)
+
+fun org.arcania.data.db.EpisodeWithPodcast.toSaved() = SavedEpisode(
+    id = episode.id, podcastId = episode.podcastId, title = episode.title, podcastTitle = podcastTitle,
+    audioUrl = episode.audioUrl, imageUrl = episode.imageUrl ?: podcastImage, durationSec = episode.durationSec,
+)
+
+fun org.arcania.data.db.EpisodeWithPodcast.toMediaItem(): MediaItem = toSaved().toMediaItem()
+
+fun SavedEpisode.toMediaItem(): MediaItem {
+    val extras = Bundle().apply {
+        putString(EXTRA_STREAM, audioUrl)
+        putLong(EXTRA_PODCAST_ID, podcastId)
+        putString(EXTRA_PODCAST_TITLE, podcastTitle)
+        putInt(EXTRA_DURATION, durationSec)
+        putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
+    }
+    val metadata = MediaMetadata.Builder()
+        .setTitle(title)
+        .setArtist(podcastTitle)
+        .setAlbumTitle(podcastTitle)
+        .setDurationMs(durationSec.takeIf { it > 0 }?.let { it * 1000L })
+        .setArtworkUri(imageUrl?.toUri())
+        .setIsPlayable(true)
+        .setIsBrowsable(false)
+        .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+        .setExtras(extras)
+        .build()
+    return MediaItem.Builder()
+        .setMediaId(PODCAST_ID_PREFIX + id)
+        .setUri(audioUrl)
+        .setCustomCacheKey(PODCAST_ID_PREFIX + id)
+        .setMediaMetadata(metadata)
+        .build()
+}
+
+fun MediaItem.toSavedEpisode(): SavedEpisode? {
+    val id = episodeId ?: return null
+    val m = mediaMetadata
+    return SavedEpisode(
+        id = id,
+        podcastId = podcastId ?: -1,
+        title = m.title?.toString().orEmpty(),
+        podcastTitle = m.extras?.getString(EXTRA_PODCAST_TITLE) ?: m.artist?.toString().orEmpty(),
+        audioUrl = episodeAudioUrl ?: localConfiguration?.uri?.toString() ?: return null,
+        imageUrl = m.artworkUri?.toString(),
+        durationSec = ((m.durationMs ?: 0L) / 1000).toInt(),
+    )
+}

@@ -130,6 +130,14 @@ import org.arcania.playback.isRadio
 import org.arcania.playback.qid
 import org.arcania.playback.stationName
 import org.arcania.playback.isAuto
+import org.arcania.playback.isPodcast
+import org.arcania.playback.episodeId
+import org.arcania.playback.podcastId
+import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.rounded.AllInclusive
 import org.arcania.ui.library.StationLogo
@@ -219,8 +227,14 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                         )
                     }
                 }
-                IconButton(onClick = player::next, enabled = state.hasNext) {
-                    Icon(Icons.Rounded.SkipNext, null, Modifier.size(28.dp))
+                if (item.isPodcast) {
+                    IconButton(onClick = player::seekForward) {
+                        Icon(Icons.Rounded.Forward30, stringResource(R.string.seek_forward_30), Modifier.size(28.dp))
+                    }
+                } else {
+                    IconButton(onClick = player::next, enabled = state.hasNext) {
+                        Icon(Icons.Rounded.SkipNext, null, Modifier.size(28.dp))
+                    }
                 }
             }
             // Thin progress line hugging the bottom edge.
@@ -250,6 +264,9 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
     val radio = item.isRadio
+    val podcast = item.isPodcast
+    /** A song from the server (not radio, not a podcast): the only kind with lyrics, favourites, mixes… */
+    val music = !radio && !podcast
     val nav = org.arcania.ui.common.LocalNavActions.current
     var pickArtist by remember { mutableStateOf(false) }
     // Every credited artist (OpenSubsonic); falls back to the main one offline.
@@ -257,7 +274,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
         listOfNotNull(song.artistId?.let { org.arcania.data.api.ArtistRef(it, song.artist.orEmpty()) }),
         song.id,
     ) {
-        if (radio) return@produceState
+        if (!music) return@produceState
         trackArtistsCache[song.id]?.let { value = it; return@produceState }
         runCatching { app.api.song(song.id)?.artists }.getOrNull()
             ?.filter { it.id.isNotBlank() }?.takeIf { it.isNotEmpty() }
@@ -325,7 +342,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
             ) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Rounded.KeyboardArrowDown, null, tint = onDark, modifier = Modifier.size(30.dp)) }
                 // Balances the two buttons on the right so the title stays centred.
-                if (!radio) Spacer(Modifier.size(48.dp))
+                if (music) Spacer(Modifier.size(48.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         stringResource(if (source != null) R.string.playing_from else R.string.now_playing).uppercase(),
@@ -336,7 +353,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         Text(source!!, style = MaterialTheme.typography.labelLarge, color = onDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (radio) Spacer(Modifier.size(48.dp))
+                if (!music) Spacer(Modifier.size(48.dp))
                 else {
                     IconButton(onClick = { app.instantMix(song) }) {
                         Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix), tint = onDark)
@@ -347,7 +364,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
         }
 
         val banner: @Composable () -> Unit = {
-            androidx.compose.animation.AnimatedVisibility(!serverUp && !radio) {
+            androidx.compose.animation.AnimatedVisibility(!serverUp && music) {
                 org.arcania.ui.components.ServerDownBanner(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
             }
         }
@@ -359,7 +376,8 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "art",
             ) { lyrics ->
-                if (lyrics && !radio) LyricsView(song, Modifier.fillMaxSize(), onDark)
+                if (lyrics && music) LyricsView(song, Modifier.fillMaxSize(), onDark)
+                else if (lyrics && podcast) EpisodeNotesView(item.episodeId, onDark)
                 else ArtCarousel(state, dismissModifier)
             }
         }
@@ -374,7 +392,12 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2500),
                     )
-                    if (radio) {
+                    if (podcast) {
+                        LinkText(
+                            song.artist.orEmpty(), MaterialTheme.typography.titleMedium, onDark.copy(alpha = 0.9f),
+                            enabled = item.podcastId != null,
+                        ) { item.podcastId?.let { nav.openPodcast(it); onCollapse() } }
+                    } else if (radio) {
                         Text(
                             song.artist ?: stringResource(R.string.tab_radio),
                             style = MaterialTheme.typography.bodyLarge, color = onDark.copy(alpha = 0.75f),
@@ -394,7 +417,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         }
                     }
                 }
-                if (!radio) IconButton(onClick = { app.setStarred(song.id, !starred) }) {
+                if (music) IconButton(onClick = { app.setStarred(song.id, !starred) }) {
                     Icon(
                         if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         stringResource(R.string.favourite),
@@ -413,7 +436,26 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
         val transport: @Composable (Boolean) -> Unit = { compact ->
             val skip = if (compact) 52.dp else 64.dp
             val skipIcon = if (compact) 34.dp else 42.dp
-            Row(
+            if (podcast) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Podcasts: shuffle and repeat make room for back 10 s / forward 30 s.
+                IconButton(onClick = player::previous) {
+                    Icon(Icons.Rounded.SkipPrevious, null, tint = onDark.copy(alpha = 0.75f))
+                }
+                IconButton(onClick = player::seekBack, modifier = Modifier.size(skip)) {
+                    Icon(Icons.Rounded.Replay10, stringResource(R.string.seek_back_10), tint = onDark, modifier = Modifier.size(skipIcon))
+                }
+                PlayPauseButton(state.isPlaying, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
+                IconButton(onClick = player::seekForward, modifier = Modifier.size(skip)) {
+                    Icon(Icons.Rounded.Forward30, stringResource(R.string.seek_forward_30), tint = onDark, modifier = Modifier.size(skipIcon))
+                }
+                IconButton(onClick = player::next, enabled = state.hasNext) {
+                    Icon(Icons.Rounded.SkipNext, null, tint = onDark.copy(alpha = if (state.hasNext) 0.75f else 0.3f))
+                }
+            } else Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -450,7 +492,11 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!radio) {
+                if (podcast) {
+                    PillButton(Icons.AutoMirrored.Rounded.Notes, stringResource(R.string.podcast_show_notes), active = showLyrics) { showLyrics = !showLyrics }
+                    Spacer(Modifier.weight(1f))
+                    SpeedChip(state.speed) { showSpeed = true }
+                } else if (!radio) {
                     PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
                     Spacer(Modifier.weight(1f))
                     if (compact) {
@@ -523,6 +569,30 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
         onDismiss = { pickArtist = false },
         onPick = { id -> pickArtist = false; nav.openArtist(id); onCollapse() },
     )
+}
+
+/** Show notes of the playing episode, in place of the artwork. */
+@Composable
+private fun EpisodeNotesView(episodeId: Long?, color: Color) {
+    val app = LocalContext.current.container
+    val episode by remember(episodeId) {
+        if (episodeId == null) kotlinx.coroutines.flow.flowOf(null) else app.podcasts.episode(episodeId)
+    }.collectAsState(null)
+    Box(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            episode?.let { e ->
+                Text(e.episode.title, style = MaterialTheme.typography.titleMedium, color = color, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    org.arcania.ui.podcast.formatEpisodeDate(e.episode.pubDate),
+                    style = MaterialTheme.typography.labelMedium, color = color.copy(alpha = 0.6f),
+                )
+                Spacer(Modifier.height(12.dp))
+                org.arcania.ui.podcast.EpisodeNotesText(e.episode.description, color.copy(alpha = 0.85f))
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
 }
 
 /** Artists of recently shown tracks, so the picker does not refetch them. */

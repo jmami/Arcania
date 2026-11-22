@@ -258,6 +258,28 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY name") fun all(): Flow<List<FolderEntity>>
 }
 
+/** Wipes the server mirror on logout; podcasts (local only) are kept. */
+@Dao
+interface ResetDao {
+    @Query("DELETE FROM folders") suspend fun folders()
+    @Query("DELETE FROM songs") suspend fun songs()
+    @Query("DELETE FROM albums") suspend fun albums()
+    @Query("DELETE FROM artists") suspend fun artists()
+    @Query("DELETE FROM artist_folders") suspend fun artistFolders()
+    @Query("DELETE FROM playlists") suspend fun playlists()
+    @Query("DELETE FROM playlist_songs") suspend fun playlistSongs()
+    @Query("DELETE FROM downloads") suspend fun downloads()
+    @Query("DELETE FROM pending_actions") suspend fun pending()
+    @Query("DELETE FROM radios") suspend fun radios()
+    @Query("DELETE FROM mix_exclusions") suspend fun mixExclusions()
+
+    @Transaction
+    suspend fun clearLibrary() {
+        folders(); songs(); albums(); artists(); artistFolders(); playlists(); playlistSongs()
+        downloads(); pending(); radios(); mixExclusions()
+    }
+}
+
 /** v2 adds accent-free search keys; they are filled by the next sync. */
 val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
     override fun migrate(db: androidx.sqlite.SQLiteConnection) {
@@ -290,9 +312,12 @@ val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
         FolderEntity::class, SongEntity::class, AlbumEntity::class, ArtistEntity::class,
         ArtistFolderEntity::class, PlaylistEntity::class, PlaylistSongEntity::class,
         DownloadEntity::class, PendingActionEntity::class, RadioEntity::class, MixExclusionEntity::class,
+        PodcastEntity::class, EpisodeEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
+    // v5 adds podcasts (new tables only).
+    autoMigrations = [androidx.room.AutoMigration(from = 4, to = 5)],
 )
 abstract class ArcaniaDatabase : RoomDatabase() {
     abstract fun songs(): SongDao
@@ -304,6 +329,9 @@ abstract class ArcaniaDatabase : RoomDatabase() {
     abstract fun folders(): FolderDao
     abstract fun radios(): RadioDao
     abstract fun mixExclusions(): MixExclusionDao
+    abstract fun podcasts(): PodcastDao
+    abstract fun episodes(): EpisodeDao
+    abstract fun reset(): ResetDao
 
     companion object {
         fun create(context: Context): ArcaniaDatabase =

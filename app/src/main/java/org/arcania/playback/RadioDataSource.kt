@@ -28,7 +28,9 @@ class RadioRoutingDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source = if (dataSpec.key?.isRadioId == true) direct else cached
+        // Podcast episodes are long one-off files: caching them would only evict music.
+        val key = dataSpec.key
+        val source = if (key != null && (key.isRadioId || key.isPodcastId)) direct else cached
         current = source
         return source.open(dataSpec)
     }

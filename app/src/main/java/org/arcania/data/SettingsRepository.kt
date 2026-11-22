@@ -76,6 +76,18 @@ data class AppSettings(
     val playlistColumns: Int = 2,
     /** Start playing when Bluetooth headphones or a speaker connect. */
     val playOnBluetooth: Boolean = false,
+    /** Show the Podcasts tab in the bottom bar. */
+    val showPodcasts: Boolean = true,
+    /** Hours between automatic feed refreshes (0 = only by hand). */
+    val podcastRefreshHours: Int = 12,
+    /** Download new episodes of subscriptions automatically. */
+    val podcastAutoDownload: Boolean = false,
+    /** Episode downloads only on unmetered (Wi-Fi) networks. */
+    val podcastWifiOnly: Boolean = true,
+    /** Delete an episode's download once it has been listened to. */
+    val podcastDeletePlayed: Boolean = false,
+    /** Playback speed for podcasts, kept apart from the music one. */
+    val podcastSpeed: Float = 1f,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -109,6 +121,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val admin = booleanPreferencesKey("is_admin")
         val playlistColumns = intPreferencesKey("playlist_columns")
         val playOnBluetooth = booleanPreferencesKey("play_on_bluetooth")
+        val showPodcasts = booleanPreferencesKey("show_podcasts")
+        val podcastRefresh = intPreferencesKey("podcast_refresh_hours")
+        val podcastAutoDownload = booleanPreferencesKey("podcast_auto_download")
+        val podcastWifiOnly = booleanPreferencesKey("podcast_wifi_only")
+        val podcastDeletePlayed = booleanPreferencesKey("podcast_delete_played")
+        val podcastSpeed = androidx.datastore.preferences.core.floatPreferencesKey("podcast_speed")
     }
 
     private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
@@ -154,6 +172,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             isAdmin = this[Keys.admin] ?: false,
             playlistColumns = this[Keys.playlistColumns] ?: 2,
             playOnBluetooth = this[Keys.playOnBluetooth] ?: false,
+            showPodcasts = this[Keys.showPodcasts] ?: true,
+            podcastRefreshHours = this[Keys.podcastRefresh] ?: 12,
+            podcastAutoDownload = this[Keys.podcastAutoDownload] ?: false,
+            podcastWifiOnly = this[Keys.podcastWifiOnly] ?: true,
+            podcastDeletePlayed = this[Keys.podcastDeletePlayed] ?: false,
+            podcastSpeed = this[Keys.podcastSpeed] ?: 1f,
         )
     }
 
@@ -217,6 +241,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
     suspend fun setPlayOnBluetooth(enabled: Boolean) = context.dataStore.edit { it[Keys.playOnBluetooth] = enabled }
+    suspend fun setShowPodcasts(v: Boolean) = context.dataStore.edit { it[Keys.showPodcasts] = v }
+    suspend fun setPodcastRefreshHours(h: Int) = context.dataStore.edit { it[Keys.podcastRefresh] = h }
+    suspend fun setPodcastAutoDownload(v: Boolean) = context.dataStore.edit { it[Keys.podcastAutoDownload] = v }
+    suspend fun setPodcastWifiOnly(v: Boolean) = context.dataStore.edit { it[Keys.podcastWifiOnly] = v }
+    suspend fun setPodcastDeletePlayed(v: Boolean) = context.dataStore.edit { it[Keys.podcastDeletePlayed] = v }
+    suspend fun setPodcastSpeed(speed: Float) = context.dataStore.edit { it[Keys.podcastSpeed] = speed }
     suspend fun setPlaylistColumns(n: Int) = context.dataStore.edit { it[Keys.playlistColumns] = n }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }

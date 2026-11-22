@@ -43,7 +43,11 @@ import org.arcania.ui.MainActivity
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
 
-    private companion object { const val TAG = "ArcaniaPlayback" }
+    companion object {
+        private const val TAG = "ArcaniaPlayback"
+        const val SEEK_BACK_MS = 10_000L
+        const val SEEK_FORWARD_MS = 30_000L
+    }
 
     private var session: MediaSession? = null
     private lateinit var exo: ExoPlayer
@@ -79,6 +83,11 @@ class PlaybackService : MediaSessionService() {
         val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, routed)) { spec ->
             val key = spec.key
             if (key != null && key.isRadioId) return@Factory spec.withUri(resolveRadioPlaylist(http, spec.uri))
+            val episode = key?.episodeId
+            if (episode != null) {
+                val file = container.podcasts.localPath(episode)
+                return@Factory if (file != null) spec.withUri(android.net.Uri.fromFile(java.io.File(file))) else spec
+            }
             val local = key?.let { downloads.localPath(it) }
             if (local != null) spec.withUri(android.net.Uri.fromFile(java.io.File(local))) else spec
         }
@@ -94,6 +103,9 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Podcast transport: back 10 s, forward 30 s.
+            .setSeekBackIncrementMs(SEEK_BACK_MS)
+            .setSeekForwardIncrementMs(SEEK_FORWARD_MS)
             .build()
         player = ShufflingPlayer(exo)
         player.addListener(PlayerListener())
@@ -221,8 +233,13 @@ class PlaybackService : MediaSessionService() {
     private fun SavedQueue.toMediaItems(): List<MediaItem> {
         val api = container.api
         val stations = radios.associateBy { RADIO_ID_PREFIX + it.id }
+        val podcastEpisodes = episodes.associateBy { PODCAST_ID_PREFIX + it.id }
         return songs.mapNotNull { song ->
-            if (song.id.isRadioId) stations[song.id]?.toMediaItem() else song.toMediaItem(api)
+            when {
+                song.id.isRadioId -> stations[song.id]?.toMediaItem()
+                song.id.isPodcastId -> podcastEpisodes[song.id]?.toMediaItem()
+                else -> song.toMediaItem(api)
+            }
         }.let { items ->
             val auto = auto.toSet()
             // Indices only line up when no saved station went missing.
@@ -244,6 +261,7 @@ class PlaybackService : MediaSessionService() {
                 repeatMode = player.repeatMode,
                 original = player.originalPositions(),
                 auto = items.indices.filter { items[it].isAuto },
+                episodes = items.mapNotNull { it.toSavedEpisode() }.distinctBy { it.id },
             )
         )
     }
@@ -271,7 +289,7 @@ class PlaybackService : MediaSessionService() {
             withContext(Dispatchers.IO) {
                 for (item in upcoming) {
                     if (!isActive) break
-                    if (item.isRadio || container.downloads.localPath(item.mediaId) != null) continue
+                    if (item.isRadio || item.isPodcast || container.downloads.localPath(item.mediaId) != null) continue
                     val uri = item.localConfiguration?.uri ?: continue
                     val spec = DataSpec.Builder().setUri(uri).setKey(item.mediaId).build()
                     // If the player already has this song open its cache span is locked and
@@ -317,6 +335,7 @@ class PlaybackService : MediaSessionService() {
                     maybeScrobble()
                 }
                 if (player.isPlaying && ++sinceSave >= 15) { sinceSave = 0; saveQueue() }
+                if (player.isPlaying && sinceSave % 5 == 0) saveEpisodePosition()
             }
         }
     }
@@ -334,21 +353,97 @@ class PlaybackService : MediaSessionService() {
 
     private fun onNewTrack(item: MediaItem?) {
         applySpeed(item)
-        if (item?.isRadio == true) { scrobbleId = null; return }
+        updateButtons(item)
+        if (item?.isRadio == true || item?.isPodcast == true) { scrobbleId = null; return }
         scrobbleId = item?.mediaId
         playedMs = 0
         scrobbled = false
         item?.mediaId?.let { id -> scope.launch { container.library.nowPlaying(id) } }
     }
 
-    /** Live radio always plays at 1×; the saved speed (podcasts…) applies to everything else. */
-    private var radioSpeed = false
+    /** What the current speed belongs to: live radio always plays at 1×, podcasts keep their own speed. */
+    private enum class SpeedKind { MUSIC, RADIO, PODCAST }
+    private var speedKind = SpeedKind.MUSIC
+    private var applyingSpeed = false
 
     private fun applySpeed(item: MediaItem?) {
-        val radio = item?.isRadio == true
-        if (radio == radioSpeed) return
-        radioSpeed = radio
-        exo.playbackParameters = PlaybackParameters(if (radio) 1f else container.settings.current.playbackSpeed)
+        val kind = when {
+            item?.isRadio == true -> SpeedKind.RADIO
+            item?.isPodcast == true -> SpeedKind.PODCAST
+            else -> SpeedKind.MUSIC
+        }
+        if (kind == speedKind) return
+        speedKind = kind
+        val s = container.settings.current
+        val speed = when (kind) { SpeedKind.RADIO -> 1f; SpeedKind.PODCAST -> s.podcastSpeed; SpeedKind.MUSIC -> s.playbackSpeed }
+        applyingSpeed = true
+        try { exo.playbackParameters = PlaybackParameters(speed) } finally { applyingSpeed = false }
+    }
+
+    // ------------------------------------------------------------------ podcasts
+
+    /** The episode being played, with the last position seen (saved when it changes). */
+    private var trackedEpisode: Long? = null
+    private var trackedPosition = 0L
+
+    private fun saveEpisodePosition() {
+        val id = player.currentMediaItem?.episodeId ?: return
+        val pos = player.currentPosition
+        trackedEpisode = id
+        trackedPosition = pos
+        val durationSec = (player.duration.takeIf { it > 0 } ?: 0L) / 1000
+        scope.launch {
+            container.podcasts.savePosition(id, pos)
+            container.podcasts.saveDuration(id, durationSec.toInt())
+        }
+    }
+
+    private fun markEpisodePlayed(id: Long) {
+        scope.launch { container.podcasts.setPlayed(listOf(id), true) }
+    }
+
+    /**
+     * A track change: an episode that played to its end is marked as listened,
+     * one that was left half-way keeps its position; a new episode resumes where
+     * it was left.
+     */
+    private fun onEpisodeTransition(item: MediaItem?, reason: Int) {
+        val previous = trackedEpisode
+        if (previous != null && previous != item?.episodeId) {
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markEpisodePlayed(previous)
+            else { val pos = trackedPosition; scope.launch { container.podcasts.savePosition(previous, pos) } }
+        }
+        val id = item?.episodeId
+        trackedEpisode = id
+        trackedPosition = 0
+        if (id == null || restoring || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        scope.launch {
+            val e = container.podcasts.episodeNow(id)?.episode ?: return@launch
+            // Still the same item and it started from the top: jump to the saved position.
+            if (player.currentMediaItem?.episodeId == id && player.currentPosition < 1500 && !e.played && e.positionMs > 3000) {
+                player.seekTo(e.positionMs)
+            }
+        }
+    }
+
+    /** Notification / lock screen: seek back 10 s and forward 30 s while a podcast plays. */
+    private fun updateButtons(item: MediaItem?) {
+        val s = session ?: return
+        if (item?.isPodcast == true) {
+            val back = androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_BACK_10)
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setDisplayName(getString(R.string.seek_back_10))
+                .setSlots(androidx.media3.session.CommandButton.SLOT_BACK)
+                .build()
+            val forward = androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_SKIP_FORWARD_30)
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                .setDisplayName(getString(R.string.seek_forward_30))
+                .setSlots(androidx.media3.session.CommandButton.SLOT_FORWARD)
+                .build()
+            s.setMediaButtonPreferences(listOf(back, forward))
+        } else {
+            s.setMediaButtonPreferences(emptyList())
+        }
     }
 
     // ------------------------------------------------------------------ queue continuation
@@ -364,7 +459,7 @@ class PlaybackService : MediaSessionService() {
         if (!container.settings.current.autoplay) return
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
         if (player.hasNextMediaItem()) return
-        val seed = player.currentMediaItem?.takeIf { !it.isRadio }?.toSong() ?: return
+        val seed = player.currentMediaItem?.takeIf { !it.isRadio && !it.isPodcast }?.toSong() ?: return
         continuing = true
         scope.launch {
             try {
@@ -384,7 +479,10 @@ class PlaybackService : MediaSessionService() {
     private inner class PlayerListener : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (icyUpdate) return
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId || mediaItem?.isRadio == true) {
+            onEpisodeTransition(mediaItem, reason)
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId ||
+                mediaItem?.isRadio == true || mediaItem?.isPodcast == true
+            ) {
                 onNewTrack(mediaItem)
             }
             saveQueue()
@@ -408,8 +506,13 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-            if (radioSpeed) return
-            scope.launch { container.settings.setPlaybackSpeed(playbackParameters.speed) }
+            if (applyingSpeed) return
+            val speed = playbackParameters.speed
+            when (speedKind) {
+                SpeedKind.RADIO -> Unit
+                SpeedKind.PODCAST -> scope.launch { container.settings.setPodcastSpeed(speed) }
+                SpeedKind.MUSIC -> scope.launch { container.settings.setPlaybackSpeed(speed) }
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -417,7 +520,13 @@ class PlaybackService : MediaSessionService() {
                 if (tickJob?.isActive != true) startTicking()
             } else {
                 saveQueue()
+                if (player.playbackState != Player.STATE_ENDED) saveEpisodePosition()
             }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // The last item of the queue played to its end.
+            if (playbackState == Player.STATE_ENDED) player.currentMediaItem?.episodeId?.let(::markEpisodePlayed)
         }
     }
 
@@ -437,6 +546,10 @@ class PlaybackService : MediaSessionService() {
                 val withUri = if (item.localConfiguration != null) item
                 else if (item.isRadio) item.buildUpon()
                     .setUri(item.radioStreamUrl)
+                    .setCustomCacheKey(item.mediaId)
+                    .build()
+                else if (item.isPodcast) item.buildUpon()
+                    .setUri(item.episodeAudioUrl)
                     .setCustomCacheKey(item.mediaId)
                     .build()
                 else item.buildUpon()

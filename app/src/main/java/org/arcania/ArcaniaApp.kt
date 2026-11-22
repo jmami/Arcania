@@ -105,6 +105,7 @@ class AppContainer(val context: Context) {
     val downloads = Downloads(context, db, appScope)
     val radios = RadioRepository(db, api, settings, network)
     val sync = SyncManager(db, api, settings, library, downloads, radios)
+    val podcasts = org.arcania.data.podcast.PodcastRepository(context, db, http, settings, appScope)
 
     val player = PlayerConnection(context, appScope)
     val server = ServerMonitor(api, settings, network, appScope).also { m ->
@@ -129,10 +130,23 @@ class AppContainer(val context: Context) {
                     SyncManager.cancel(context)
                     withContext(Dispatchers.IO) {
                         downloads.removeAll()
-                        db.clearAllTables()
+                        // Podcasts do not depend on the server: keep them.
+                        db.reset().clearLibrary()
                     }
                 }
             }
+        }
+        // Podcasts: keep the periodic refresh in line with the setting, and refresh
+        // at start-up when the feeds have not been checked for a while.
+        appScope.launch {
+            settings.settings.map { it.podcastRefreshHours }.distinctUntilChanged().collect { hours ->
+                org.arcania.data.podcast.PodcastWork.scheduleRefresh(context, hours)
+            }
+        }
+        appScope.launch(Dispatchers.IO) {
+            val hours = settings.current.podcastRefreshHours
+            val last = db.podcasts().subscribedNow().minOfOrNull { it.lastRefresh } ?: return@launch
+            if (hours > 0 && System.currentTimeMillis() - last > hours * 3600_000L) podcasts.refreshAll()
         }
         // Coming back online: push queued favourites/plays.
         appScope.launch(Dispatchers.IO) {

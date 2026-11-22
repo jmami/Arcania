@@ -31,6 +31,10 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -200,6 +204,8 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 }
             }
         }
+
+        PodcastSettings()
 
         Group {
             Item(Icons.Rounded.GraphicEq, stringResource(R.string.settings_quality_wifi), null)
@@ -504,5 +510,63 @@ private fun Item(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** Podcasts: independent of the server, so they get their own section. */
+@Composable
+private fun PodcastSettings() {
+    val context = LocalContext.current
+    val app = context.container
+    val settings by app.settings.settings.collectAsState()
+    var confirmDelete by remember { androidx.compose.runtime.mutableStateOf(false) }
+    Text(
+        stringResource(R.string.settings_podcasts), style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 32.dp, top = 12.dp, bottom = 2.dp),
+    )
+    Group {
+        SwitchItem(
+            Icons.Rounded.Podcasts, stringResource(R.string.podcast_show_tab), stringResource(R.string.podcast_show_tab_desc),
+            settings.showPodcasts,
+        ) { v -> app.appScope.launch { app.settings.setShowPodcasts(v) } }
+        ChipSetting(
+            stringResource(R.string.podcast_refresh_interval), stringResource(R.string.podcast_refresh_interval_desc),
+            listOf(0, 1, 4, 12, 24), settings.podcastRefreshHours,
+            label = { if (it == 0) context.getString(R.string.manual) else context.getString(R.string.hours_short, it) },
+        ) { v -> app.appScope.launch { app.settings.setPodcastRefreshHours(v) } }
+        SwitchItem(
+            Icons.Rounded.Download, stringResource(R.string.podcast_auto_download), stringResource(R.string.podcast_auto_download_desc),
+            settings.podcastAutoDownload,
+        ) { v -> app.appScope.launch { app.settings.setPodcastAutoDownload(v) } }
+        SwitchItem(
+            Icons.Rounded.Wifi, stringResource(R.string.podcast_wifi_only), stringResource(R.string.podcast_wifi_only_desc),
+            settings.podcastWifiOnly,
+        ) { v -> app.appScope.launch { app.settings.setPodcastWifiOnly(v) } }
+        SwitchItem(
+            Icons.Rounded.DeleteSweep, stringResource(R.string.podcast_delete_played), stringResource(R.string.podcast_delete_played_desc),
+            settings.podcastDeletePlayed,
+        ) { v -> app.appScope.launch { app.settings.setPodcastDeletePlayed(v) } }
+        val bytes by app.podcasts.downloadedBytes.collectAsState(0L)
+        Item(
+            Icons.Rounded.DownloadDone,
+            stringResource(R.string.downloads),
+            stringResource(R.string.podcast_downloads_used, Formatter.formatShortFileSize(context, bytes)),
+        ) { if (bytes > 0) confirmDelete = true }
+    }
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            text = { Text(stringResource(R.string.podcast_delete_downloads_confirm)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmDelete = false
+                    app.appScope.launch { app.podcasts.removeAllDownloads() }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }

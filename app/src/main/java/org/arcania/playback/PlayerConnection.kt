@@ -53,6 +53,8 @@ data class PlayerState(
     val hasMedia get() = current != null
     /** The current item is a live internet radio stream. */
     val isRadio get() = current?.isRadio == true
+    /** The current item is a podcast episode. */
+    val isPodcast get() = current?.isPodcast == true
 }
 
 /**
@@ -152,7 +154,8 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
      */
     private fun watchLoading(c: MediaController) {
         val server = context.container.server
-        val radio = c.currentMediaItem?.isRadio == true
+        // Radio and podcasts do not come from Navidrome: their failures say nothing about it.
+        val radio = c.currentMediaItem?.let { it.isRadio || it.isPodcast } == true
         if (c.playerError != null && !radio) server.suspect()
         val stuck = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady && !radio
         if (!stuck) { loadingWatch?.cancel(); loadingWatch = null; return }
@@ -170,7 +173,7 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
 
     /** The server is down: stop spinning on a track that cannot load. */
     fun pauseForOutage() = withController {
-        if (currentMediaItem?.isRadio == true) return@withController
+        if (currentMediaItem?.let { it.isRadio || it.isPodcast } == true) return@withController
         if (playWhenReady && (playbackState == Player.STATE_BUFFERING || playerError != null)) {
             resumeAfterOutage = true
             pause()
@@ -222,6 +225,10 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
     fun previousTrack() = withController { seekToPreviousMediaItem() }
     fun seekTo(ms: Long) = withController { seekTo(ms) }
     fun skipToQueueItem(index: Int) = withController { seekToDefaultPosition(index); play() }
+
+    /** Podcast transport: back 10 s / forward 30 s (increments set on the player). */
+    fun seekBack() = withController { seekBack() }
+    fun seekForward() = withController { seekForward() }
 
     fun toggleShuffle() = withController { shuffleModeEnabled = !shuffleModeEnabled }
 
@@ -295,6 +302,42 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
             shuffleModeEnabled = false
             prepare()
             play()
+        }
+    }
+
+    /**
+     * Plays podcast [episodes] as the queue starting at [index], resuming the
+     * first one where it was left.
+     */
+    fun playEpisodes(episodes: List<org.arcania.data.db.EpisodeWithPodcast>, index: Int = 0, source: String? = null) {
+        if (episodes.isEmpty()) return
+        val start = index.coerceIn(0, episodes.lastIndex)
+        val first = episodes[start].episode
+        val position = if (!first.played && first.positionMs > 3000) first.positionMs else 0L
+        val items = episodes.map { it.toMediaItem() }
+        _source.value = source
+        withController {
+            setMediaItems(items, start, position)
+            shuffleModeEnabled = false
+            repeatMode = Player.REPEAT_MODE_OFF
+            prepare()
+            play()
+        }
+    }
+
+    fun playEpisodeNext(episodes: List<org.arcania.data.db.EpisodeWithPodcast>) {
+        if (episodes.isEmpty()) return
+        withController {
+            if (mediaItemCount == 0) playEpisodes(episodes)
+            else addMediaItems(currentMediaItemIndex + 1, episodes.map { it.toMediaItem() })
+        }
+    }
+
+    fun queueEpisodes(episodes: List<org.arcania.data.db.EpisodeWithPodcast>) {
+        if (episodes.isEmpty()) return
+        withController {
+            if (mediaItemCount == 0) playEpisodes(episodes)
+            else addMediaItems(episodes.map { it.toMediaItem() })
         }
     }
 
