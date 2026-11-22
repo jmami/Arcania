@@ -196,9 +196,11 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
+                        // Like the full player: a title that does not fit scrolls in a loop.
                         Text(
                             item.mediaMetadata.title?.toString().orEmpty(),
-                            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 2500),
                         )
                         Text(
                             item.mediaMetadata.artist?.toString() ?: if (item.isRadio) stringResource(R.string.live) else "",
