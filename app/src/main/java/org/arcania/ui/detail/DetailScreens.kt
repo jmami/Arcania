@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -256,10 +257,13 @@ private fun DetailLayout(
         }
         return
     }
+    // The mini player only covers the list side, so the header just clears the gesture bar.
+    val headerBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val list = org.arcania.ui.common.LANDSCAPE_LIST_FRACTION
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(0.42f).fillMaxHeight()) { header(DetailPane(bottom)) }
+        Box(Modifier.weight(1f - list).fillMaxHeight()) { header(DetailPane(headerBottom)) }
         LazyColumn(
-            Modifier.weight(0.58f).fillMaxHeight(),
+            Modifier.weight(list).fillMaxHeight(),
             contentPadding = PaddingValues(
                 top = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
                 bottom = bottom + 24.dp,

@@ -240,9 +240,14 @@ private fun MainContent(openPlayerRequest: Int) {
                     contentWindowInsets = WindowInsets(0),
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
+                      // Landscape: only over the right-hand (scrolling) side, so the fixed
+                      // left pane of albums, artists and playlists stays uncovered.
+                      Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.BottomEnd) {
                         Column(
                             // Without the bottom bar, keep the mini player off the gesture handle.
-                            if (landscape) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            if (landscape) Modifier
+                                .fillMaxWidth(org.arcania.ui.common.LANDSCAPE_LIST_FRACTION)
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                             else Modifier
                         ) {
                             val filter by app.library.filter.collectAsState()
@@ -264,6 +269,7 @@ private fun MainContent(openPlayerRequest: Int) {
                                 if (!landscape) BottomBar(nav)
                             }
                         }
+                      }
                     },
                 ) { padding ->
                     val content = PaddingValues(bottom = padding.calculateBottomPadding())

@@ -148,3 +148,6 @@ fun isLandscape(): Boolean {
     val containerSize = LocalWindowInfo.current.containerSize
     return containerSize.width > containerSize.height
 }
+
+/** Share of the width taken by the scrolling side in landscape split layouts (the mini player sits over it). */
+const val LANDSCAPE_LIST_FRACTION = 0.58f
