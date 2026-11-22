@@ -28,6 +28,19 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CloudOff
@@ -143,6 +156,7 @@ class MainActivity : ComponentActivity() {
 
             val context = androidx.compose.ui.platform.LocalContext.current
             val accent = when (settings.accentMode) {
+                AccentMode.PALETTE -> null
                 AccentMode.ARTWORK -> artworkColor
                 AccentMode.SYSTEM -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (dark) androidx.compose.material3.dynamicDarkColorScheme(context).primary
@@ -150,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 } else null
                 AccentMode.CUSTOM -> Color(settings.accentColor)
             }
-            ArcaniaTheme(dark = dark, accent = accent, pureBlack = settings.pureBlack) {
+            ArcaniaTheme(dark = dark, accent = accent, pureBlack = settings.pureBlack, palette = settings.palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     if (settings.credentials == null) LoginScreen()
                     else MainContent(openPlayerRequests.collectAsState().value)
@@ -212,11 +226,25 @@ private fun MainContent(openPlayerRequest: Int) {
     ) {
         SongMenuHost(onNavigate = { expanded = false }) {
             Box(Modifier.fillMaxSize()) {
+              val landscape = org.arcania.ui.common.isLandscape()
+              // Landscape: the tabs move to a rail on the left so the content keeps its height.
+              Row(Modifier.fillMaxSize()) {
+                if (landscape) SideRail(nav)
                 Scaffold(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (landscape) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                            else Modifier
+                        ),
                     contentWindowInsets = WindowInsets(0),
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
-                        Column {
+                        Column(
+                            // Without the bottom bar, keep the mini player off the gesture handle.
+                            if (landscape) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                            else Modifier
+                        ) {
                             val filter by app.library.filter.collectAsState()
                             AnimatedVisibility(filter.offline) { OfflineBanner() }
                             val serverUp by app.server.reachable.collectAsState()
@@ -233,7 +261,7 @@ private fun MainContent(openPlayerRequest: Int) {
                                 ) {
                                     MiniPlayer(playerState, onExpand = { expanded = true }, modifier = Modifier.padding(bottom = 6.dp))
                                 }
-                                BottomBar(nav)
+                                if (!landscape) BottomBar(nav)
                             }
                         }
                     },
@@ -251,6 +279,7 @@ private fun MainContent(openPlayerRequest: Int) {
                         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id, content) }
                     }
                 }
+              }
 
                 // Solid status bar in the colour of the screen's top edge, so
                 // scrolled content never shows through the clock and icons.
@@ -299,13 +328,61 @@ private fun OfflineBanner() {
     }
 }
 
+/**
+ * Inner screens (album, artist, settings…) belong to the tab they were opened
+ * from: the closest top-level destination below them in the back stack.
+ */
+@Composable
+private fun currentTab(nav: NavHostController): TopLevel? {
+    val stack by nav.currentBackStack.collectAsState()
+    return stack.lastOrNull { e -> topLevel.any { e.destination.hasRoute(it.type) } }
+        ?.let { e -> topLevel.first { e.destination.hasRoute(it.type) } }
+}
+
+private fun NavHostController.openTab(item: TopLevel, selected: Boolean) {
+    if (selected) {
+        // Tapping the current tab again goes back to its first screen.
+        popBackStack(item.route, inclusive = false)
+    } else navigate(item.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/** Landscape replacement for [BottomBar]: the same tabs, stacked on the left edge. */
+@Composable
+private fun SideRail(nav: NavHostController) {
+    val owner = currentTab(nav)
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
+    ) {
+        Spacer(Modifier.weight(1f))
+        topLevel.forEach { item ->
+            val selected = owner == item
+            NavigationRailItem(
+                selected = selected,
+                onClick = { nav.openTab(item, selected) },
+                icon = { Icon(item.icon, null) },
+                label = { Text(stringResource(item.label)) },
+                colors = NavigationRailItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
 @Composable
 private fun BottomBar(nav: NavHostController) {
-    // Inner screens (album, artist, settings…) belong to the tab they were opened
-    // from: the closest top-level destination below them in the back stack.
-    val stack by nav.currentBackStack.collectAsState()
-    val owner = stack.lastOrNull { e -> topLevel.any { e.destination.hasRoute(it.type) } }
-        ?.let { e -> topLevel.first { e.destination.hasRoute(it.type) } }
+    val owner = currentTab(nav)
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
@@ -314,16 +391,7 @@ private fun BottomBar(nav: NavHostController) {
             val selected = owner == item
             NavigationBarItem(
                 selected = selected,
-                onClick = {
-                    if (selected) {
-                        // Tapping the current tab again goes back to its first screen.
-                        nav.popBackStack(item.route, inclusive = false)
-                    } else nav.navigate(item.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onClick = { nav.openTab(item, selected) },
                 icon = { Icon(item.icon, null) },
                 label = { Text(stringResource(item.label)) },
                 colors = NavigationBarItemDefaults.colors(

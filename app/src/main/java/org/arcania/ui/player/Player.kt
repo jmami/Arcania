@@ -2,6 +2,8 @@ package org.arcania.ui.player
 
 import android.os.Build
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.clipToBounds
@@ -311,13 +313,10 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 .windowInsetsTopHeight(androidx.compose.foundation.layout.WindowInsets.statusBars)
                 .background(primary.copy(alpha = 0.3f).compositeOver(Color(0xFF0B0B10)))
         )
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            // ---- top bar
+        // ---- pieces shared by the portrait and landscape layouts
+        val serverUp by app.server.reachable.collectAsState()
+
+        val topBar: @Composable () -> Unit = {
             Row(
                 Modifier.fillMaxWidth().then(dismissModifier).padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -343,26 +342,28 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
                 }
             }
+        }
 
-            val serverUp by app.server.reachable.collectAsState()
+        val banner: @Composable () -> Unit = {
             androidx.compose.animation.AnimatedVisibility(!serverUp && !radio) {
                 org.arcania.ui.components.ServerDownBanner(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
             }
+        }
 
-            // ---- artwork or lyrics
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = showLyrics,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "art",
-                ) { lyrics ->
-                    if (lyrics && !radio) LyricsView(song, Modifier.fillMaxSize(), onDark)
-                    else ArtCarousel(state, dismissModifier)
-                }
+        // ---- artwork or lyrics
+        val artOrLyrics: @Composable () -> Unit = {
+            AnimatedContent(
+                targetState = showLyrics,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "art",
+            ) { lyrics ->
+                if (lyrics && !radio) LyricsView(song, Modifier.fillMaxSize(), onDark)
+                else ArtCarousel(state, dismissModifier)
             }
+        }
 
-            // ---- title, artist, album (centred; artist/album open their pages)
-            Spacer(Modifier.height(12.dp))
+        // ---- title, artist, album (centred; artist/album open their pages)
+        val trackInfo: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.size(48.dp))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -400,26 +401,30 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     )
                 } else Spacer(Modifier.size(48.dp))
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-            if (radio) LiveBar(Modifier.padding(horizontal = 28.dp))
-            else SeekBar(state.durationMs, Modifier.padding(horizontal = 28.dp))
+        val progress: @Composable (Modifier) -> Unit = { m ->
+            if (radio) LiveBar(m) else SeekBar(state.durationMs, m)
+        }
 
-            // ---- transport
+        // ---- transport (smaller in landscape, where height is scarce)
+        val transport: @Composable (Boolean) -> Unit = { compact ->
+            val skip = if (compact) 52.dp else 64.dp
+            val skipIcon = if (compact) 34.dp else 42.dp
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconToggleButton(checked = state.shuffle, onCheckedChange = { player.toggleShuffle() }) {
                     Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle), tint = if (state.shuffle) primary else onDark.copy(alpha = 0.75f))
                 }
-                IconButton(onClick = player::previous, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, null, tint = onDark, modifier = Modifier.size(42.dp))
+                IconButton(onClick = player::previous, modifier = Modifier.size(skip)) {
+                    Icon(Icons.Rounded.SkipPrevious, null, tint = onDark, modifier = Modifier.size(skipIcon))
                 }
-                PlayPauseButton(state.isPlaying, state.isBuffering, player::togglePlay)
-                IconButton(onClick = player::next, enabled = state.hasNext, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipNext, null, tint = onDark.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(42.dp))
+                PlayPauseButton(state.isPlaying, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
+                IconButton(onClick = player::next, enabled = state.hasNext, modifier = Modifier.size(skip)) {
+                    Icon(Icons.Rounded.SkipNext, null, tint = onDark.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(skipIcon))
                 }
                 IconToggleButton(checked = state.repeatMode != Player.REPEAT_MODE_OFF, onCheckedChange = { player.cycleRepeat() }) {
                     Icon(
@@ -435,26 +440,77 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                     )
                 }
             }
+        }
 
-            // ---- bottom actions
+        // ---- bottom actions (format and speed side by side in landscape)
+        val actions: @Composable (Boolean) -> Unit = { compact ->
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!radio) {
                     PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
                     Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        FormatBadge(song)
-                        Spacer(Modifier.height(6.dp))
-                        SpeedChip(state.speed) { showSpeed = true }
+                    if (compact) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FormatBadge(song)
+                            Spacer(Modifier.width(6.dp))
+                            SpeedChip(state.speed) { showSpeed = true }
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            FormatBadge(song)
+                            Spacer(Modifier.height(6.dp))
+                            SpeedChip(state.speed) { showSpeed = true }
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
             }
-            // Keep the controls off the very bottom edge.
-            Spacer(Modifier.height(40.dp))
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            if (maxWidth > maxHeight) {
+                // Landscape: artwork (or lyrics) on the left, info and controls on the right.
+                Row(Modifier.fillMaxSize().displayCutoutPadding()) {
+                    Box(
+                        // Clipped so the neighbouring covers of the carousel stay in this half.
+                        Modifier.weight(0.45f).fillMaxHeight().clipToBounds(),
+                        contentAlignment = Alignment.Center,
+                    ) { artOrLyrics() }
+                    Column(
+                        Modifier.weight(0.55f).fillMaxHeight().padding(end = 8.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        topBar()
+                        banner()
+                        trackInfo()
+                        progress(Modifier.padding(horizontal = 28.dp))
+                        transport(true)
+                        actions(true)
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    topBar()
+                    banner()
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { artOrLyrics() }
+                    Spacer(Modifier.height(12.dp))
+                    trackInfo()
+                    Spacer(Modifier.height(12.dp))
+                    progress(Modifier.padding(horizontal = 28.dp))
+                    transport(false)
+                    actions(false)
+                    // Keep the controls off the very bottom edge.
+                    Spacer(Modifier.height(40.dp))
+                }
+            }
         }
     }
 
@@ -562,12 +618,12 @@ private fun SpeedSheet(speed: Float, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onClick: () -> Unit) {
-    val corner by animateDpAsState(if (playing) 26.dp else 40.dp, label = "corner")
+private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onClick: () -> Unit, size: Dp = 80.dp) {
+    val corner by animateDpAsState(if (playing) size * 0.325f else size / 2, label = "corner")
     Box(contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .size(80.dp)
+                .size(size)
                 .clip(RoundedCornerShape(corner))
                 .background(Color.White)
                 .clickable(onClick = onClick),
@@ -575,11 +631,11 @@ private fun PlayPauseButton(playing: Boolean, buffering: Boolean, onClick: () ->
         ) {
             Icon(
                 if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null,
-                tint = Color(0xFF111015), modifier = Modifier.size(44.dp),
+                tint = Color(0xFF111015), modifier = Modifier.size(size * 0.55f),
             )
         }
         // Inside the button so nothing around it moves while loading.
-        if (buffering) CircularProgressIndicator(Modifier.size(68.dp), color = Color(0xFF111015).copy(alpha = 0.35f), strokeWidth = 3.dp)
+        if (buffering) CircularProgressIndicator(Modifier.size(size * 0.85f), color = Color(0xFF111015).copy(alpha = 0.35f), strokeWidth = 3.dp)
     }
 }
 

@@ -3,6 +3,7 @@ package org.arcania.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -140,3 +141,10 @@ class SongSelection {
 }
 
 val LocalSongSelection = staticCompositionLocalOf { SongSelection() }
+
+/** Wider than tall (a phone on its side): screens switch to side-by-side layouts. */
+@Composable
+fun isLandscape(): Boolean {
+    val containerSize = LocalWindowInfo.current.containerSize
+    return containerSize.width > containerSize.height
+}

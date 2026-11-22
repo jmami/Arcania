@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -45,6 +49,10 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -142,13 +150,18 @@ private fun DetailHeader(
     round: Boolean = false,
     placeholder: ImageVector = Icons.Rounded.Album,
     onSubtitleClick: (() -> Unit)? = null,
+    /** Landscape: fills the left pane, the cover shrinks to fit and the pane scrolls if needed. */
+    pane: DetailPane? = null,
     actions: @Composable () -> Unit,
 ) {
     val nav = LocalNavActions.current
     val bg = MaterialTheme.colorScheme.background
     val primary = MaterialTheme.colorScheme.primary
     org.arcania.ui.common.StatusBarColor(primary.copy(alpha = 0.25f).compositeOver(bg))
-    Box(Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(if (pane != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+        // Room left for the cover once the texts and buttons are placed (portrait: fixed size).
+        val coverSize = if (pane == null) 228.dp
+        else (maxHeight - 190.dp - pane.bottom).coerceIn(112.dp, minOf(228.dp, maxWidth - 96.dp))
         // Backdrop: blurred artwork (Android 12+) fading into the background.
         Box(Modifier.matchParentSize()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -164,21 +177,40 @@ private fun DetailHeader(
             )
         }
         Column(
-            Modifier.fillMaxWidth().statusBarsPadding(),
+            if (pane == null) Modifier.fillMaxWidth().statusBarsPadding()
+            else Modifier
+                .fillMaxSize()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .statusBarsPadding()
+                .padding(bottom = pane.bottom),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (pane != null) Arrangement.Center else Arrangement.Top,
         ) {
-            Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
-            }
+            val back = @Composable { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) } }
             val shape = if (round) CircleShape else MaterialTheme.shapes.large
-            CoverArt(
-                coverArt,
-                Modifier.size(228.dp).shadow(24.dp, shape, ambientColor = primary, spotColor = primary),
-                size = 800, shape = shape, placeholder = placeholder,
-            )
-            Spacer(Modifier.height(20.dp))
+            val cover = @Composable {
+                CoverArt(
+                    coverArt,
+                    Modifier.size(coverSize).shadow(24.dp, shape, ambientColor = primary, spotColor = primary),
+                    size = 800, shape = shape, placeholder = placeholder,
+                )
+            }
+            if (pane == null) {
+                Row(Modifier.fillMaxWidth().padding(4.dp)) { back() }
+                cover()
+                Spacer(Modifier.height(20.dp))
+            } else {
+                // Back button beside the cover instead of above it, to save height.
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) { back() }
+                    Box(Modifier.align(Alignment.Center)) { cover() }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Text(
-                title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
+                title,
+                style = if (pane == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp),
             )
             if (subtitle != null) {
@@ -196,10 +228,43 @@ private fun DetailHeader(
                 meta, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (pane == null) 16.dp else 12.dp))
             actions()
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+/** What the landscape header needs to know about its pane. */
+class DetailPane(val bottom: androidx.compose.ui.unit.Dp)
+
+/**
+ * Portrait: the header scrolls away with the list. Landscape: header (cover and
+ * buttons) fixed on the left, the scrollable content on the right.
+ */
+@Composable
+private fun DetailLayout(
+    contentPadding: PaddingValues,
+    header: @Composable (pane: DetailPane?) -> Unit,
+    content: LazyListScope.(landscape: Boolean) -> Unit,
+) {
+    val bottom = contentPadding.calculateBottomPadding()
+    if (!org.arcania.ui.common.isLandscape()) {
+        LazyColumn(contentPadding = PaddingValues(bottom = bottom + 24.dp)) {
+            item { header(null) }
+            content(false)
+        }
+        return
+    }
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(0.42f).fillMaxHeight()) { header(DetailPane(bottom)) }
+        LazyColumn(
+            Modifier.weight(0.58f).fillMaxHeight(),
+            contentPadding = PaddingValues(
+                top = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
+                bottom = bottom + 24.dp,
+            ),
+        ) { content(true) }
     }
 }
 
@@ -401,9 +466,11 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
     LoadableContent(state, onRetry = vm::reload) { album ->
         TintedByArtwork(album.coverArt) {
             val starred = overrides[album.id] ?: (album.starred != null)
-            LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
-                item {
+            DetailLayout(
+                contentPadding,
+                header = { pane ->
                     DetailHeader(
+                        pane = pane,
                         coverArt = album.coverArt,
                         title = album.name,
                         subtitle = album.artist,
@@ -417,7 +484,8 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
                             app.setStarred(album.id, !starred, StarKind.ALBUM)
                         }
                     }
-                }
+                },
+            ) {
                 trackList(album.song, album.name, numbered = true) { i ->
                     app.player.playSongs(album.song, i, source = album.name)
                 }
@@ -458,9 +526,11 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
     val starred = overrides[a.id] ?: (a.starred != null)
     val queuedMsg = stringResource(R.string.added_to_queue)
     TintedByArtwork(a.coverArt) {
-        LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
-            item {
+        DetailLayout(
+            contentPadding,
+            header = { pane ->
                 DetailHeader(
+                    pane = pane,
                     coverArt = a.coverArt,
                     title = a.name,
                     subtitle = null,
@@ -491,7 +561,8 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
                         ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
                     }
                 }
-            }
+            },
+        ) { landscape ->
             if (top.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.top_songs)) }
                 itemsIndexed(top.take(5), key = { i, s -> "top_${s.id}_$i" }) { i, song ->
@@ -500,7 +571,9 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
             }
             if (albums.isNotEmpty()) {
                 item { SectionHeader(stringResource(R.string.albums)) }
-                albums.chunked(2).forEachIndexed { row, pair ->
+                // The right pane of landscape is wide enough for three covers per row.
+                val perRow = if (landscape) 3 else 2
+                albums.chunked(perRow).forEachIndexed { row, pair ->
                     item(key = "albums_$row") {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
@@ -511,7 +584,7 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
                                     AlbumCard(al, onClick = { nav.openAlbum(al.id) }, width = null, subtitle = al.year?.toString())
                                 }
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            repeat(perRow - pair.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -576,9 +649,11 @@ fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
     val songs = songsState.orEmpty()
     val playlist = pl.playlist
     TintedByArtwork(playlist.coverArt) {
-        LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
-            item {
+        DetailLayout(
+            contentPadding,
+            header = { pane ->
                 DetailHeader(
+                    pane = pane,
                     coverArt = playlist.coverArt,
                     title = playlist.name,
                     subtitle = playlist.comment?.takeIf { it.isNotBlank() } ?: playlist.owner,
@@ -600,7 +675,8 @@ fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
                         Switch(checked = pl.offline, onCheckedChange = { vm.setOffline(it, songs) })
                     }
                 }
-            }
+            },
+        ) {
             trackList(songs, playlist.name, numbered = false) { i ->
                 app.player.playSongs(songs, i, source = playlist.name)
             }
@@ -615,57 +691,128 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
     val app = LocalContext.current.container
     val playlists by app.library.playlists.collectAsState(null)
     val sync by app.sync.state.collectAsState()
+    val settings by app.settings.settings.collectAsState()
     val nav = LocalNavActions.current
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val showSearch = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun closeSearch() { query = ""; showSearch.value = false }
+    androidx.activity.compose.BackHandler(enabled = showSearch.value) { closeSearch() }
+
+    // Pulling the grid down while it is already at the top reveals the search field.
+    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    val pullToSearch = remember(threshold) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            var pull = 0f
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput && available.y > 0f && !showSearch.value) {
+                    pull += available.y
+                    if (pull >= threshold) {
+                        pull = 0f
+                        showSearch.value = true
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
+                    }
+                } else pull = 0f
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override suspend fun onPreFling(available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                pull = 0f
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Text(
             stringResource(R.string.nav_playlists),
             style = MaterialTheme.typography.headlineLarge,
             modifier = Modifier.statusBarsPadding().padding(start = 20.dp, top = 12.dp, bottom = 8.dp),
         )
-        val list = playlists ?: run { org.arcania.ui.components.CenteredLoading(); return@Column }
-        if (list.isEmpty()) {
+        androidx.compose.animation.AnimatedVisibility(showSearch.value) {
+            androidx.compose.material3.OutlinedTextField(
+                query, { query = it },
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.search_playlists)) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = {
+                    IconButton(onClick = ::closeSearch) { Icon(Icons.Rounded.Close, stringResource(R.string.clear)) }
+                },
+                shape = MaterialTheme.shapes.extraLarge,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus),
+            )
+            // Pulled on purpose: ready to type straight away.
+            androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
+        }
+        val all = playlists ?: run { org.arcania.ui.components.CenteredLoading(); return@Column }
+        if (all.isEmpty()) {
             if (sync.running) org.arcania.ui.components.CenteredLoading()
             else org.arcania.ui.components.MessageBox(stringResource(R.string.empty), Icons.AutoMirrored.Rounded.QueueMusic)
             return@Column
         }
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(list.size, key = { list[it].playlist.id }) { i ->
-                val (p, offline) = list[i]
-                Column(
-                    Modifier
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable { nav.openPlaylist(p.id) }
-                        .padding(bottom = 6.dp)
-                ) {
-                    Box {
-                        CoverArt(
-                            p.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 400,
-                            shape = MaterialTheme.shapes.medium, placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
-                        )
-                        if (offline) {
-                            Icon(
-                                Icons.Rounded.OfflinePin, stringResource(R.string.available_offline),
-                                tint = Color.White,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                                    .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(4.dp).size(18.dp),
+        val needle = foldForSearch(query.trim())
+        val list = if (needle.isEmpty()) all else all.filter { foldForSearch(it.playlist.name).contains(needle) }
+        if (list.isEmpty()) {
+            org.arcania.ui.components.MessageBox(stringResource(R.string.no_results), Icons.Rounded.Search)
+            return@Column
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            // The chosen count fills the phone's short side; wider screens (landscape)
+            // fit more covers of that same size instead of making them bigger.
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            val portraitWidth = minOf(config.screenWidthDp, config.screenHeightDp).dp
+            val gap = 14.dp
+            val n = settings.playlistColumns.coerceIn(1, 6)
+            val cell = (portraitWidth - 32.dp - gap * (n - 1)) / n
+            val columns = maxOf(n, ((maxWidth - 32.dp + gap) / (cell + gap)).toInt())
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize().nestedScroll(pullToSearch),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(list.size, key = { list[it].playlist.id }) { i ->
+                    val (p, offline) = list[i]
+                    Column(
+                        Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable { nav.openPlaylist(p.id) }
+                            .padding(bottom = 6.dp)
+                    ) {
+                        Box {
+                            CoverArt(
+                                p.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 400,
+                                shape = MaterialTheme.shapes.medium, placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
                             )
+                            if (offline) {
+                                Icon(
+                                    Icons.Rounded.OfflinePin, stringResource(R.string.available_offline),
+                                    tint = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                                        .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(4.dp).size(18.dp),
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount), formatTotal(p.duration)).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOf(pluralStringResource(R.plurals.n_songs, p.songCount, p.songCount), formatTotal(p.duration)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
                 }
             }
         }
     }
 }
+
+/** Lower-case without accents, so "cancion" finds "Canción". */
+private fun foldForSearch(text: String): String =
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
