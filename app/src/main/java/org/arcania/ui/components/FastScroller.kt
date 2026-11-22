@@ -7,11 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -117,12 +120,17 @@ fun FastScroller(
                         Modifier
                             .align(Alignment.TopEnd)
                             .offset { IntOffset(-with(density) { 28.dp.roundToPx() }, (fraction * track).roundToInt() - with(density) { 8.dp.roundToPx() }) }
-                            .size(64.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(32.dp, 32.dp, 4.dp, 32.dp)),
+                            // The scroller strip is narrow: let the bubble grow left for longer labels (years).
+                            .wrapContentWidth(Alignment.End, unbounded = true)
+                            .height(64.dp)
+                            .defaultMinSize(minWidth = 64.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(32.dp, 32.dp, 4.dp, 32.dp))
+                            .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            currentLabel(index), fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                            currentLabel(index), fontSize = if (currentLabel(index).length > 2) 26.sp else 30.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
