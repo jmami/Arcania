@@ -159,6 +159,13 @@
     <string name="reset">Restablecer</string>
     <string name="settings_language">Idioma</string>
     <string name="language_system">Sistema</string>
+    <string name="palette">Paleta</string>
+    <string name="accent_palette">Paleta</string>
+    <string name="palette_arcania">Arcania</string>
+    <string name="palette_ocean">Océano</string>
+    <string name="palette_forest">Bosque</string>
+    <string name="palette_ember">Brasa</string>
+    <string name="palette_sakura">Sakura</string>
     <string name="accent">Color de acento</string>
     <string name="accent_artwork">Carátula</string>
     <string name="accent_system">Material You</string>
@@ -223,4 +230,6 @@
     <string name="mix_by_year">Año (±3)</string>
     <string name="mix_by_similar">Similares (servidor)</string>
     <string name="auto_added">Añadida automáticamente</string>
+    <string name="playlist_columns">Playlists por fila</string>
+    <string name="playlist_columns_desc">Portadas por fila en la pestaña Playlists (en vertical)</string>
 </resources>

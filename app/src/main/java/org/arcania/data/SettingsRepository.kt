@@ -33,7 +33,10 @@ data class ServerCredentials(
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
 
 /** Where the accent colour comes from. */
-enum class AccentMode { ARTWORK, SYSTEM, CUSTOM }
+enum class AccentMode { PALETTE, ARTWORK, SYSTEM, CUSTOM }
+
+/** Predefined colour palettes: background tones plus a signature accent. */
+enum class ThemePalette { ARCANIA, OCEAN, FOREST, EMBER, SAKURA }
 
 data class AppSettings(
     val credentials: ServerCredentials? = null,
@@ -52,6 +55,7 @@ data class AppSettings(
     val accentColor: Int = 0xFF8B6DFF.toInt(),
     /** True black background for OLED screens (dark theme only). */
     val pureBlack: Boolean = false,
+    val palette: ThemePalette = ThemePalette.ARCANIA,
     /** How many upcoming queue songs are cached ahead of time (0 = off). */
     val prefetchCount: Int = 2,
     /** Streaming cache size in MB; applied on the next app start. */
@@ -68,6 +72,8 @@ data class AppSettings(
     val playbackSpeed: Float = 1f,
     /** Last known admin role of the user (admins can manage server radio stations). */
     val isAdmin: Boolean = false,
+    /** Playlist covers per row in portrait; landscape keeps the same cover size. */
+    val playlistColumns: Int = 2,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -89,6 +95,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val accentMode = stringPreferencesKey("accent_mode")
         val accentColor = intPreferencesKey("accent_color")
         val pureBlack = booleanPreferencesKey("pure_black")
+        val palette = stringPreferencesKey("theme_palette")
         val prefetch = intPreferencesKey("prefetch_count")
         val cacheSize = intPreferencesKey("cache_size_mb")
         val imageCache = intPreferencesKey("image_cache_mb")
@@ -98,6 +105,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val lastFullSync = androidx.datastore.preferences.core.longPreferencesKey("last_full_sync")
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
         val admin = booleanPreferencesKey("is_admin")
+        val playlistColumns = intPreferencesKey("playlist_columns")
     }
 
     private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
@@ -129,6 +137,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
                 ?: if (this[Keys.dynamic] == false) AccentMode.CUSTOM else AccentMode.ARTWORK,
             accentColor = this[Keys.accentColor] ?: 0xFF8B6DFF.toInt(),
             pureBlack = this[Keys.pureBlack] ?: false,
+            palette = this[Keys.palette]?.let { runCatching { ThemePalette.valueOf(it) }.getOrNull() } ?: ThemePalette.ARCANIA,
             prefetchCount = this[Keys.prefetch] ?: 2,
             cacheSizeMb = this[Keys.cacheSize] ?: 1024,
             imageCacheMb = this[Keys.imageCache] ?: 128,
@@ -140,6 +149,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             lastFullSync = this[Keys.lastFullSync] ?: 0,
             playbackSpeed = this[Keys.speed] ?: 1f,
             isAdmin = this[Keys.admin] ?: false,
+            playlistColumns = this[Keys.playlistColumns] ?: 2,
         )
     }
 
@@ -194,6 +204,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setAccentMode(mode: AccentMode) = context.dataStore.edit { it[Keys.accentMode] = mode.name }
     suspend fun setAccentColor(color: Int) = context.dataStore.edit { it[Keys.accentColor] = color }
     suspend fun setPureBlack(enabled: Boolean) = context.dataStore.edit { it[Keys.pureBlack] = enabled }
+    suspend fun setPalette(palette: ThemePalette) = context.dataStore.edit { it[Keys.palette] = palette.name }
     suspend fun setPrefetchCount(count: Int) = context.dataStore.edit { it[Keys.prefetch] = count }
     suspend fun setCacheSizeMb(mb: Int) = context.dataStore.edit { it[Keys.cacheSize] = mb }
     suspend fun setImageCacheMb(mb: Int) = context.dataStore.edit { it[Keys.imageCache] = mb }
@@ -201,6 +212,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         context.dataStore.edit { it[Keys.instantMix] = criteria.map { c -> c.name }.toSet() }
     suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
+    suspend fun setPlaylistColumns(n: Int) = context.dataStore.edit { it[Keys.playlistColumns] = n }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
     suspend fun setFullSync(fingerprint: String, time: Long) = context.dataStore.edit {

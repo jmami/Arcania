@@ -160,6 +160,13 @@
     <string name="reset">Reset</string>
     <string name="settings_language">Language</string>
     <string name="language_system">System</string>
+    <string name="palette">Palette</string>
+    <string name="accent_palette">Palette</string>
+    <string name="palette_arcania">Arcania</string>
+    <string name="palette_ocean">Ocean</string>
+    <string name="palette_forest">Forest</string>
+    <string name="palette_ember">Ember</string>
+    <string name="palette_sakura">Sakura</string>
     <string name="accent">Accent colour</string>
     <string name="accent_artwork">Artwork</string>
     <string name="accent_system">Material You</string>
@@ -224,4 +231,6 @@
     <string name="mix_by_year">Year (±3)</string>
     <string name="mix_by_similar">Similar (server)</string>
     <string name="auto_added">Added automatically</string>
+    <string name="playlist_columns">Playlists per row</string>
+    <string name="playlist_columns_desc">Covers per row in the Playlists tab (in portrait)</string>
 </resources>

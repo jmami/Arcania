@@ -62,6 +62,9 @@ import org.arcania.R
 import org.arcania.container
 import org.arcania.data.AccentMode
 import org.arcania.data.ThemeMode
+import org.arcania.data.ThemePalette
+import org.arcania.ui.theme.LocalIsDark
+import org.arcania.ui.theme.palettePreview
 import org.arcania.ui.theme.AccentPresets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -221,6 +224,15 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                     ) { Text(stringResource(label)) }
                 }
             }
+            // Predefined palettes: background tones plus a signature accent.
+            Text(
+                stringResource(R.string.palette), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 6.dp),
+            )
+            PalettePicker(settings.palette, settings.pureBlack) { p ->
+                app.appScope.launch { app.settings.setPalette(p) }
+            }
             // Accent colour source
             Text(
                 stringResource(R.string.accent), style = MaterialTheme.typography.labelLarge,
@@ -228,6 +240,7 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 modifier = Modifier.padding(start = 56.dp, top = 8.dp, bottom = 6.dp),
             )
             val accents = buildList {
+                add(AccentMode.PALETTE to R.string.accent_palette)
                 add(AccentMode.ARTWORK to R.string.accent_artwork)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) add(AccentMode.SYSTEM to R.string.accent_system)
                 add(AccentMode.CUSTOM to R.string.accent_custom)
@@ -268,6 +281,11 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 Icons.Rounded.Contrast, stringResource(R.string.pure_black), stringResource(R.string.pure_black_desc),
                 settings.pureBlack,
             ) { v -> app.appScope.launch { app.settings.setPureBlack(v) } }
+            ChipSetting(
+                stringResource(R.string.playlist_columns), stringResource(R.string.playlist_columns_desc),
+                listOf(1, 2, 3, 4, 5), settings.playlistColumns,
+                label = { "$it" },
+            ) { v -> app.appScope.launch { app.settings.setPlaylistColumns(v) } }
         }
 
         Group {
@@ -341,6 +359,72 @@ fun SettingsScreen(contentPadding: PaddingValues) {
             Item(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.logout), null, tint = MaterialTheme.colorScheme.error) {
                 app.player.stopAndClear()
                 app.appScope.launch { app.settings.logout() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PalettePicker(selected: ThemePalette, pureBlack: Boolean, onSelect: (ThemePalette) -> Unit) {
+    val dark = LocalIsDark.current
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 56.dp, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+    ) {
+        ThemePalette.entries.forEach { p ->
+            val c = palettePreview(p, dark, pureBlack)
+            val isSelected = p == selected
+            Column(
+                Modifier.clip(MaterialTheme.shapes.medium).clickable { onSelect(p) }.padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .size(width = 64.dp, height = 80.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(c.background)
+                        .border(
+                            if (isSelected) 3.dp else 1.dp,
+                            if (isSelected) c.accent else MaterialTheme.colorScheme.outlineVariant,
+                            MaterialTheme.shapes.medium,
+                        ),
+                ) {
+                    // Mini mock-up: a card, an accent pill and a highlight dot.
+                    Column(Modifier.padding(8.dp)) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxWidth().height(28.dp).clip(MaterialTheme.shapes.small).background(c.container),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.size(width = 28.dp, height = 12.dp).clip(CircleShape).background(c.accent),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            androidx.compose.foundation.layout.Box(Modifier.size(12.dp).clip(CircleShape).background(c.tertiary))
+                        }
+                    }
+                    if (isSelected) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.align(Alignment.BottomEnd).padding(6.dp).size(18.dp).clip(CircleShape).background(c.accent),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.Check, null, tint = c.background, modifier = Modifier.size(12.dp)) }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(
+                        when (p) {
+                            ThemePalette.ARCANIA -> R.string.palette_arcania
+                            ThemePalette.OCEAN -> R.string.palette_ocean
+                            ThemePalette.FOREST -> R.string.palette_forest
+                            ThemePalette.EMBER -> R.string.palette_ember
+                            ThemePalette.SAKURA -> R.string.palette_sakura
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
