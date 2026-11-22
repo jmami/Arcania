@@ -130,6 +130,53 @@ class PlaybackService : MediaSessionService() {
         )
 
         restoreQueue()
+        watchBluetooth()
+    }
+
+    // ------------------------------------------------------------------ bluetooth auto-play
+
+    private val audioManager by lazy { getSystemService(android.media.AudioManager::class.java) }
+    /** Output devices already connected, so only new ones trigger playback. */
+    private val knownOutputs = mutableSetOf<Int>()
+    private var bluetoothJob: Job? = null
+
+    private val deviceCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+            val fresh = added.filter { it.isSink && it.id !in knownOutputs }
+            knownOutputs += added.filter { it.isSink }.map { it.id }
+            if (fresh.any { it.isBluetoothAudio() }) onBluetoothConnected()
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            knownOutputs -= removed.map { it.id }.toSet()
+        }
+    }
+
+    private fun watchBluetooth() {
+        // Registering reports every device already there: seed them so they are ignored.
+        knownOutputs += audioManager.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.id }
+        audioManager.registerAudioDeviceCallback(deviceCallback, android.os.Handler(mainLooper))
+    }
+
+    private fun android.media.AudioDeviceInfo.isBluetoothAudio(): Boolean = when (type) {
+        // SCO is the phone-call profile: not a reason to start music.
+        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> true
+        else -> android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            (type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET || type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER)
+    }
+
+    private fun onBluetoothConnected() {
+        if (!container.settings.current.playOnBluetooth) return
+        bluetoothJob?.cancel()
+        bluetoothJob = scope.launch {
+            // Give the system a moment to route audio to the headphones, so the
+            // first notes do not come out of the phone speaker.
+            kotlinx.coroutines.delay(1500)
+            if (player.mediaItemCount == 0 || player.isPlaying) return@launch
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+            player.play()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -142,6 +189,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        audioManager.unregisterAudioDeviceCallback(deviceCallback)
         saveQueue()
         scope.cancel()
         session?.run {

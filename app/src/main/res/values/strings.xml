@@ -233,4 +233,6 @@
     <string name="auto_added">Added automatically</string>
     <string name="playlist_columns">Playlists per row</string>
     <string name="playlist_columns_desc">Covers per row in the Playlists tab (in portrait)</string>
+    <string name="play_on_bluetooth">Play when headphones connect</string>
+    <string name="play_on_bluetooth_desc">Resume playback when Bluetooth headphones or a speaker connect</string>
 </resources>

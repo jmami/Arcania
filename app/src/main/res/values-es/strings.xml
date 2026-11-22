@@ -232,4 +232,6 @@
     <string name="auto_added">Añadida automáticamente</string>
     <string name="playlist_columns">Playlists por fila</string>
     <string name="playlist_columns_desc">Portadas por fila en la pestaña Playlists (en vertical)</string>
+    <string name="play_on_bluetooth">Reproducir al conectar cascos</string>
+    <string name="play_on_bluetooth_desc">Reanuda la reproducción al conectar unos cascos o un altavoz Bluetooth</string>
 </resources>

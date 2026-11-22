@@ -74,6 +74,8 @@ data class AppSettings(
     val isAdmin: Boolean = false,
     /** Playlist covers per row in portrait; landscape keeps the same cover size. */
     val playlistColumns: Int = 2,
+    /** Start playing when Bluetooth headphones or a speaker connect. */
+    val playOnBluetooth: Boolean = false,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -106,6 +108,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val speed = androidx.datastore.preferences.core.floatPreferencesKey("playback_speed")
         val admin = booleanPreferencesKey("is_admin")
         val playlistColumns = intPreferencesKey("playlist_columns")
+        val playOnBluetooth = booleanPreferencesKey("play_on_bluetooth")
     }
 
     private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
@@ -150,6 +153,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             playbackSpeed = this[Keys.speed] ?: 1f,
             isAdmin = this[Keys.admin] ?: false,
             playlistColumns = this[Keys.playlistColumns] ?: 2,
+            playOnBluetooth = this[Keys.playOnBluetooth] ?: false,
         )
     }
 
@@ -212,6 +216,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         context.dataStore.edit { it[Keys.instantMix] = criteria.map { c -> c.name }.toSet() }
     suspend fun setServerTimeoutSec(sec: Int) = context.dataStore.edit { it[Keys.serverTimeout] = sec }
     suspend fun setPlaybackSpeed(speed: Float) = context.dataStore.edit { it[Keys.speed] = speed }
+    suspend fun setPlayOnBluetooth(enabled: Boolean) = context.dataStore.edit { it[Keys.playOnBluetooth] = enabled }
     suspend fun setPlaylistColumns(n: Int) = context.dataStore.edit { it[Keys.playlistColumns] = n }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }

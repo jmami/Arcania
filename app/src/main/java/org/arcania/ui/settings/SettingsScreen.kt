@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
@@ -158,6 +159,10 @@ fun SettingsScreen(contentPadding: PaddingValues) {
                 Icons.Rounded.AllInclusive, stringResource(R.string.autoplay), stringResource(R.string.autoplay_desc),
                 settings.autoplay,
             ) { v -> app.appScope.launch { app.settings.setAutoplay(v) } }
+            SwitchItem(
+                Icons.Rounded.Headphones, stringResource(R.string.play_on_bluetooth), stringResource(R.string.play_on_bluetooth_desc),
+                settings.playOnBluetooth,
+            ) { v -> app.appScope.launch { app.settings.setPlayOnBluetooth(v) } }
             // Instant mix ingredients: at least one must stay selected.
             Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, bottom = 12.dp)) {
                 Text(stringResource(R.string.instant_mix), style = MaterialTheme.typography.bodyLarge)
