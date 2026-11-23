@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import org.arcania.R
 import org.arcania.container
 import org.arcania.ui.MainActivity
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Hosts the ExoPlayer instance and the MediaSession. Media3 takes care of the
@@ -183,7 +184,7 @@ class PlaybackService : MediaSessionService() {
         bluetoothJob = scope.launch {
             // Give the system a moment to route audio to the headphones, so the
             // first notes do not come out of the phone speaker.
-            kotlinx.coroutines.delay(1500)
+            delay(1500.milliseconds)
             if (player.mediaItemCount == 0 || player.isPlaying) return@launch
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
@@ -285,7 +286,7 @@ class PlaybackService : MediaSessionService() {
         val upcoming = (1..count).map { cur + it }.filter { it < player.mediaItemCount }.map { player.getMediaItemAt(it) }
         if (upcoming.isEmpty()) return
         prefetchJob = scope.launch {
-            delay(3000)
+            delay(3000.milliseconds)
             withContext(Dispatchers.IO) {
                 for (item in upcoming) {
                     if (!isActive) break
@@ -329,7 +330,7 @@ class PlaybackService : MediaSessionService() {
         tickJob = scope.launch {
             var sinceSave = 0
             while (isActive) {
-                delay(1000)
+                delay(1000.milliseconds)
                 if (player.isPlaying) {
                     playedMs += 1000
                     maybeScrobble()
@@ -419,7 +420,7 @@ class PlaybackService : MediaSessionService() {
         if (id == null || restoring || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         scope.launch {
             val e = container.podcasts.episodeNow(id)?.episode ?: return@launch
-            // Still the same item and it started from the top: jump to the saved position.
+            // Still the same item, and it started from the top: jump to the saved position.
             if (player.currentMediaItem?.episodeId == id && player.currentPosition < 1500 && !e.played && e.positionMs > 3000) {
                 player.seekTo(e.positionMs)
             }

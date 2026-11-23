@@ -10,6 +10,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.arcania.data.api.SubsonicClient
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Knows whether the Navidrome server answers. Playback and API failures mark it
@@ -45,7 +46,7 @@ class ServerMonitor(
         val creds = settings.current.credentials ?: return true
         pinging = true
         try {
-            return withTimeoutOrNull(10_000) { runCatching { api.ping(creds) }.isSuccess } ?: false
+            return withTimeoutOrNull(10_000.milliseconds) { runCatching { api.ping(creds) }.isSuccess } ?: false
         } finally {
             pinging = false
         }
@@ -65,7 +66,7 @@ class ServerMonitor(
         probe?.cancel()
         probe = scope.launch {
             while (isActive && !_reachable.value) {
-                delay(15_000)
+                delay(15_000.milliseconds)
                 if (ping()) markUp()
             }
         }

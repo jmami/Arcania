@@ -715,13 +715,13 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
         val all = playlists ?: run { org.arcania.ui.components.CenteredLoading(); return@Column }
         if (all.isEmpty()) {
             if (sync.running) org.arcania.ui.components.CenteredLoading()
-            else org.arcania.ui.components.MessageBox(stringResource(R.string.empty), Icons.AutoMirrored.Rounded.QueueMusic)
+            else org.arcania.ui.components.MessageBox(text = stringResource(R.string.empty), icon = Icons.AutoMirrored.Rounded.QueueMusic)
             return@Column
         }
         val needle = org.arcania.data.db.normalizeSearch(query.trim())
         val list = if (needle.isEmpty()) all else all.filter { org.arcania.data.db.normalizeSearch(it.playlist.name).contains(needle) }
         if (list.isEmpty()) {
-            org.arcania.ui.components.MessageBox(stringResource(R.string.no_results), Icons.Rounded.Search)
+            org.arcania.ui.components.MessageBox(text = stringResource(R.string.no_results), icon = Icons.Rounded.Search)
             return@Column
         }
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {

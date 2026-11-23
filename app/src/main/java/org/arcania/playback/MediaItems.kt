@@ -1,9 +1,11 @@
 package org.arcania.playback
 
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
 import org.arcania.data.api.Song
 import org.arcania.data.api.SubsonicClient
 
@@ -26,19 +28,20 @@ private const val EXTRA_AUTO = "auto"
 val MediaItem.isAuto: Boolean get() = mediaMetadata.extras?.getBoolean(EXTRA_AUTO) == true
 
 fun MediaItem.markedAuto(): MediaItem {
-    val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle()).apply { putBoolean(EXTRA_AUTO, true) }
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply { putBoolean(EXTRA_AUTO, true) }
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
 /** Gives items coming from external controllers a queue id if they lack one. */
 fun MediaItem.withQid(): MediaItem {
     if (mediaMetadata.extras?.getString(EXTRA_QID) != null) return this
-    val extras = android.os.Bundle(mediaMetadata.extras ?: android.os.Bundle()).apply {
+    val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
         putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
     }
     return buildUpon().setMediaMetadata(mediaMetadata.buildUpon().setExtras(extras).build()).build()
 }
 
+@OptIn(UnstableApi::class)
 fun Song.toMediaItem(api: SubsonicClient): MediaItem {
     val extras = Bundle().apply {
         putString(EXTRA_ALBUM_ID, albumId)
@@ -115,6 +118,7 @@ val MediaItem.stationName: String? get() = mediaMetadata.extras?.getString(EXTRA
 /** Stream URL of a radio item, kept in the metadata so it survives crossing the session binder. */
 val MediaItem.radioStreamUrl: String? get() = mediaMetadata.extras?.getString(EXTRA_STREAM)
 
+@OptIn(UnstableApi::class)
 fun org.arcania.data.api.RadioStation.toMediaItem(): MediaItem {
     val extras = Bundle().apply {
         putString(EXTRA_STREAM, streamUrl)
@@ -201,6 +205,7 @@ fun org.arcania.data.db.EpisodeWithPodcast.toSaved() = SavedEpisode(
 
 fun org.arcania.data.db.EpisodeWithPodcast.toMediaItem(): MediaItem = toSaved().toMediaItem()
 
+@OptIn(UnstableApi::class)
 fun SavedEpisode.toMediaItem(): MediaItem {
     val extras = Bundle().apply {
         putString(EXTRA_STREAM, audioUrl)

@@ -126,12 +126,12 @@ fun SearchScreen(contentPadding: PaddingValues) {
 
         val result = state.result
         when {
-            query.isBlank() -> MessageBox(stringResource(R.string.search_empty), Icons.Rounded.Search)
+            query.isBlank() -> MessageBox(text = stringResource(R.string.search_empty), icon = Icons.Rounded.Search)
             result == null -> Unit
             result.song.isEmpty() && result.album.isEmpty() && result.artist.isEmpty() ->
                 MessageBox(
-                    stringResource(if (filter.all) R.string.no_results else R.string.no_results_filtered),
-                    Icons.Rounded.SearchOff,
+                    text = stringResource(if (filter.all) R.string.no_results else R.string.no_results_filtered),
+                    icon = Icons.Rounded.SearchOff,
                 ) {
                     if (!filter.all) {
                         androidx.compose.material3.FilledTonalButton(onClick = {

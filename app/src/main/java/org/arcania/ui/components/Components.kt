@@ -448,9 +448,9 @@ fun CenteredLoading(modifier: Modifier = Modifier) {
 
 @Composable
 fun MessageBox(
+    modifier: Modifier = Modifier,
     text: String,
     icon: ImageVector = Icons.Rounded.MusicNote,
-    modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
 ) {
     Column(

@@ -54,9 +54,9 @@ import org.arcania.playback.isRadio
 import org.arcania.playback.qid
 import org.arcania.playback.stationName
 import org.arcania.ui.components.CoverArt
-import androidx.compose.material.icons.rounded.Album
 import org.arcania.ui.components.BeamedNotes
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Horizontal position of the artwork strip; survives the track switch it triggers. */
 private class CarouselState {
@@ -73,7 +73,7 @@ private class CarouselState {
  * The size is fixed (it does not depend on play/pause).
  */
 @Composable
-fun ArtCarousel(state: PlayerState, gestures: Modifier, threshold: Dp = 72.dp) {
+fun ArtCarousel(state: PlayerState, modifier: Modifier, threshold: Dp = 72.dp) {
     val current = state.current ?: return
     val player = LocalContext.current.container.player
     val scope = rememberCoroutineScope()
@@ -104,7 +104,7 @@ fun ArtCarousel(state: PlayerState, gestures: Modifier, threshold: Dp = 72.dp) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().then(gestures), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(modifier), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth - 56.dp, maxHeight - 24.dp)
         val density = LocalDensity.current
         val stride = with(density) { (side + 36.dp).toPx() }
@@ -135,7 +135,7 @@ fun ArtCarousel(state: PlayerState, gestures: Modifier, threshold: Dp = 72.dp) {
                             animate(cs.offset, dir * stride, animationSpec = tween(220, easing = FastOutSlowInEasing)) { x, _ -> cs.offset = x }
                             if (dir < 0) player.next() else player.previousTrack()
                             // Fallback if the player did not move.
-                            delay(1200)
+                            delay(1200.milliseconds)
                             if (cs.pending == dir && currentQid == from) {
                                 cs.pending = 0
                                 animate(cs.offset, 0f, animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f)) { x, _ -> cs.offset = x }

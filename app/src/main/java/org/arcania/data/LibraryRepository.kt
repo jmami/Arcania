@@ -291,18 +291,18 @@ class LibraryRepository(
     /** Replays queued server writes. Returns how many were sent. */
     suspend fun flushPending(): Int {
         var sent = 0
-        for (action in db.pending().all()) {
+        for ((id, type, targetId, value) in db.pending().all()) {
             val result = runCatching {
-                when (action.type) {
+                when (type) {
                     PendingActionEntity.STAR, PendingActionEntity.UNSTAR -> api.setStarred(
-                        action.targetId,
-                        action.type == PendingActionEntity.STAR,
-                        runCatching { StarKind.valueOf(action.value ?: "SONG") }.getOrDefault(StarKind.SONG),
+                        targetId,
+                        type == PendingActionEntity.STAR,
+                        runCatching { StarKind.valueOf(value ?: "SONG") }.getOrDefault(StarKind.SONG),
                     )
-                    PendingActionEntity.SCROBBLE -> api.scrobble(action.targetId, true, action.value?.toLongOrNull())
+                    PendingActionEntity.SCROBBLE -> api.scrobble(targetId, true, value?.toLongOrNull())
                 }
             }
-            if (result.isSuccess) { db.pending().delete(action.id); sent++ } else break
+            if (result.isSuccess) { db.pending().delete(id); sent++ } else break
         }
         return sent
     }

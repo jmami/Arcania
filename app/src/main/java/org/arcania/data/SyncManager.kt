@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 
 data class SyncState(
     val running: Boolean = false,
-    /** Human readable step, e.g. "Albums · 1200". */
+    /** Human-readable step, e.g. "Albums · 1200". */
     val step: SyncStep? = null,
     val count: Int = 0,
     val error: String? = null,
@@ -111,11 +111,11 @@ class SyncManager(
      */
     private suspend fun fullLibrary(folders: List<org.arcania.data.api.MusicFolder>, stamp: Long) {
         val albums = ArrayList<org.arcania.data.db.AlbumEntity>()
-        for (f in folders) {
+        for ((id) in folders) {
             var offset = 0
             while (true) {
-                val page = api.albumPage(f.id, offset, PAGE)
-                page.mapTo(albums) { it.toEntity(f.id, stamp) }
+                val page = api.albumPage(id, offset, PAGE)
+                page.mapTo(albums) { it.toEntity(id, stamp) }
                 offset += page.size
                 report(SyncStep.ALBUMS, albums.size)
                 if (page.size < PAGE) break
@@ -123,11 +123,11 @@ class SyncManager(
         }
 
         val songs = ArrayList<org.arcania.data.db.SongEntity>()
-        for (f in folders) {
+        for ((id) in folders) {
             var offset = 0
             while (true) {
-                val page = api.songPage(f.id, offset, PAGE)
-                page.mapTo(songs) { it.toEntity(f.id, stamp) }
+                val page = api.songPage(id, offset, PAGE)
+                page.mapTo(songs) { it.toEntity(id, stamp) }
                 offset += page.size
                 report(SyncStep.SONGS, songs.size)
                 if (page.size < PAGE) break
@@ -137,10 +137,10 @@ class SyncManager(
         report(SyncStep.ARTISTS)
         val artists = LinkedHashMap<String, org.arcania.data.db.ArtistEntity>()
         val artistFolders = ArrayList<ArtistFolderEntity>()
-        for (f in folders) {
-            val list = api.artistsIn(f.id)
+        for ((id) in folders) {
+            val list = api.artistsIn(id)
             list.forEach { artists[it.id] = it.toEntity(stamp) }
-            list.mapTo(artistFolders) { ArtistFolderEntity(it.id, f.id) }
+            list.mapTo(artistFolders) { ArtistFolderEntity(it.id, id) }
             report(SyncStep.ARTISTS, artists.size)
         }
 

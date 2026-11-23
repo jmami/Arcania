@@ -294,7 +294,10 @@ fun EpisodeMenu(
                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                 onClick = {
                     onDismiss()
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, e.link!!.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW,
+                            e.link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                 },
             )
         }

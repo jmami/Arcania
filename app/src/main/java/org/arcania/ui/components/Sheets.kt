@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,7 +145,7 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
             MenuItem(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) {
                 close { app.instantMix(song) }
             }
-            MenuItem(Icons.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
+            MenuItem(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
                 close { app.player.playNext(listOf(song)); app.toast(playNextMsg) }
             }
             MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) {

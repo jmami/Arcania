@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +85,7 @@ import org.arcania.ui.components.SectionHeader
 import org.arcania.ui.components.SongRow
 import org.arcania.ui.library.LibraryChip
 import java.util.Calendar
+import kotlin.time.Duration.Companion.milliseconds
 
 class HomeViewModel(private val app: AppContainer) : ViewModel() {
     private val repo = app.library
@@ -139,7 +139,6 @@ private val mixGradients = listOf(
     listOf(Color(0xFFF87171), Color(0xFF7F1D1D)),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(contentPadding: PaddingValues) {
     val vm = appViewModel { HomeViewModel(it) }
@@ -172,7 +171,7 @@ fun HomeScreen(contentPadding: PaddingValues) {
     LaunchedEffect(showGreeting) {
         if (showGreeting) {
             GreetingClock.shown()
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showGreeting = false
         }
     }
@@ -231,9 +230,9 @@ fun HomeScreen(contentPadding: PaddingValues) {
             if (nothingVisible && !sync.running) {
                 item {
                     MessageBox(
+                        modifier = Modifier.height(360.dp),
                         stringResource(if (filter.offline) R.string.nothing_offline else R.string.empty),
                         if (filter.offline) Icons.Rounded.CloudOff else Icons.Rounded.LibraryMusic,
-                        Modifier.height(360.dp),
                     )
                 }
                 return@LazyColumn
@@ -346,7 +345,6 @@ private fun MixTile(title: String, subtitle: String, icon: ImageVector, colors: 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DecadeSheet(decades: List<YearBucket>, onDismiss: () -> Unit, onPick: (Int, String) -> Unit) {
-    val ctx = LocalContext.current
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -358,7 +356,7 @@ private fun DecadeSheet(decades: List<YearBucket>, onDismiss: () -> Unit, onPick
         )
         LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(decades.sortedByDescending { it.decade }, key = { it.decade }) { d ->
-                val label = ctx.getString(R.string.decade_label, d.decade)
+                val label = stringResource(R.string.decade_label, d.decade)
                 val colors = mixGradients[(d.decade / 10) % mixGradients.size]
                 Row(
                     Modifier

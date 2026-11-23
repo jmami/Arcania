@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,7 +84,7 @@ fun SelectionActionBar(selection: SongSelection) {
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Action(Icons.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
+            Action(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
                 app.player.playNext(songs); app.toast(playNextMsg); selection.clear()
             }
             Action(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) {

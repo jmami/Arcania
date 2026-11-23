@@ -132,7 +132,7 @@ object FeedParser {
                     val name = parser.name.lowercase(Locale.ROOT)
                     if (path.isNotEmpty()) path.removeLast()
                     if ((name == "item" || (name == "entry" && parser.namespace == ATOM)) && item != null) {
-                        item?.build(baseUrl)?.let(episodes::add)
+                        item.build(baseUrl)?.let(episodes::add)
                         item = null
                     }
                 }

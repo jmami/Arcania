@@ -84,6 +84,7 @@ import org.arcania.ui.components.coverGridColumns
 import org.arcania.ui.components.rememberPullToSearch
 import org.arcania.ui.components.sectionLetter
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.launch
 import org.arcania.AppContainer
 import org.arcania.R
@@ -190,7 +191,7 @@ fun LibraryChip(modifier: Modifier = Modifier) {
 @Composable
 fun LibraryScreen(contentPadding: PaddingValues) {
     val vm = appViewModel { LibraryViewModel(it) }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf(R.string.tab_albums, R.string.tab_artists, R.string.tab_songs, R.string.tab_favourites, R.string.tab_radio)
     val bottom = contentPadding.calculateBottomPadding()
     val query by vm.query.collectAsState()
@@ -244,7 +245,7 @@ fun LibraryScreen(contentPadding: PaddingValues) {
 }
 
 @Composable
-private fun NoResults() = MessageBox(stringResource(R.string.no_results), Icons.Rounded.Search)
+private fun NoResults() = MessageBox(text = stringResource(R.string.no_results), icon = Icons.Rounded.Search)
 
 /** Fast scroller over a grid or list whose first [headers] items are not part of the indexed list. */
 @Composable
@@ -347,9 +348,10 @@ private fun AlbumsTab(vm: LibraryViewModel, bottom: androidx.compose.ui.unit.Dp,
 private fun EmptyLibrary(modifier: Modifier = Modifier) {
     val filter by LocalContext.current.container.library.filter.collectAsState()
     MessageBox(
+        modifier,
         stringResource(if (filter.offline) R.string.nothing_offline else R.string.empty),
         if (filter.offline) Icons.Rounded.CloudOff else Icons.Rounded.LibraryMusic,
-        modifier,
+
     )
 }
 
@@ -441,7 +443,7 @@ private fun FavouritesTab(vm: LibraryViewModel, bottom: androidx.compose.ui.unit
     val favourites by vm.favourites.collectAsState()
     val player = LocalContext.current.container.player
     val all = favourites ?: run { CenteredLoading(); return }
-    if (all.isEmpty()) { MessageBox(stringResource(R.string.empty), Icons.Rounded.FavoriteBorder); return }
+    if (all.isEmpty()) { MessageBox(text = stringResource(R.string.empty), icon =  Icons.Rounded.FavoriteBorder); return }
     val songs = remember(all, needle) { if (needle.isEmpty()) all else all.filter { matches(needle, it.title, it.artist, it.album) } }
     if (songs.isEmpty()) { NoResults(); return }
     val state = rememberLazyListState()

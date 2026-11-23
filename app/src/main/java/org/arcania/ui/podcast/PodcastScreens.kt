@@ -259,7 +259,7 @@ private fun EpisodeList(list: List<EpisodeWithPodcast>?, bottom: androidx.compos
     val player = LocalContext.current.container.player
     val source = stringResource(R.string.podcasts)
     if (list == null) { CenteredLoading(); return }
-    if (list.isEmpty()) { MessageBox(stringResource(empty), Icons.Rounded.Podcasts); return }
+    if (list.isEmpty()) { MessageBox(text = stringResource(empty), icon = Icons.Rounded.Podcasts); return }
     LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
         items(list, key = { it.episode.id }) { item ->
             EpisodeRow(item, showPodcast = showPodcast, onPlay = { player.playEpisodes(listOf(item), source = item.podcastTitle.ifEmpty { source }) })
@@ -270,7 +270,7 @@ private fun EpisodeList(list: List<EpisodeWithPodcast>?, bottom: androidx.compos
 @Composable
 private fun SubscriptionGrid(list: List<PodcastWithCounts>?, bottom: androidx.compose.ui.unit.Dp, onOpen: (Long) -> Unit) {
     if (list == null) { CenteredLoading(); return }
-    if (list.isEmpty()) { MessageBox(stringResource(R.string.podcast_no_subscriptions), Icons.Rounded.Podcasts); return }
+    if (list.isEmpty()) { MessageBox(text = stringResource(R.string.podcast_no_subscriptions), icon = Icons.Rounded.Podcasts); return }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(112.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottom + 16.dp),
@@ -378,9 +378,9 @@ private fun LocalSearchResults(vm: PodcastsViewModel, query: String, bottom: and
     val player = LocalContext.current.container.player
     val r = result
     when {
-        query.isBlank() -> MessageBox(stringResource(R.string.podcast_search_empty), Icons.Rounded.Search)
+        query.isBlank() -> MessageBox(text = stringResource(R.string.podcast_search_empty), icon = Icons.Rounded.Search)
         r == null -> Unit
-        r.podcasts.isEmpty() && r.episodes.isEmpty() -> MessageBox(stringResource(R.string.no_results), Icons.Rounded.SearchOff) {
+        r.podcasts.isEmpty() && r.episodes.isEmpty() -> MessageBox(text = stringResource(R.string.no_results), icon = Icons.Rounded.SearchOff) {
             FilledTonalButton(onClick = { vm.online.value = true }) { Text(stringResource(R.string.podcast_search_online_hint)) }
         }
         else -> LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
@@ -402,10 +402,10 @@ private fun OnlineResults(vm: PodcastsViewModel, query: String, bottom: androidx
     val nav = LocalNavActions.current
     when (val s = state) {
         Loadable.Loading -> CenteredLoading()
-        is Loadable.Failed -> MessageBox(stringResource(R.string.error_generic) + "\n" + s.message, Icons.Rounded.SearchOff)
+        is Loadable.Failed -> MessageBox(text = stringResource(R.string.error_generic) + "\n" + s.message, icon = Icons.Rounded.SearchOff)
         is Loadable.Ready -> {
             if (s.value.isEmpty()) {
-                if (query.isNotBlank()) MessageBox(stringResource(R.string.no_results), Icons.Rounded.SearchOff)
+                if (query.isNotBlank()) MessageBox(text = stringResource(R.string.no_results), icon = Icons.Rounded.SearchOff)
                 return
             }
             LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
@@ -524,7 +524,7 @@ fun PodcastScreen(id: Long, contentPadding: PaddingValues) {
         refreshing = true
         scope.launch {
             runCatching { app.podcasts.refresh(id) }
-                .onFailure { e -> if (e !is CancellationException) app.toast(context.getString(R.string.podcast_open_failed, e.message ?: "")) }
+                .onFailure { e -> if (e !is CancellationException) app.toast(app.context.getString(R.string.podcast_open_failed, e.message ?: "")) }
             refreshing = false
         }
     }
@@ -558,7 +558,7 @@ fun PodcastScreen(id: Long, contentPadding: PaddingValues) {
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                         onClick = {
                             menu = false
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, p!!.link!!.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, p.link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         },
                     )
                     if (p?.subscribed == true) DropdownMenuItem(
@@ -608,7 +608,7 @@ fun PodcastScreen(id: Long, contentPadding: PaddingValues) {
                         Button(onClick = {
                             app.appScope.launch {
                                 app.podcasts.setSubscribed(id, true)
-                                app.toast(context.getString(R.string.podcast_subscribed_toast, p.title))
+                                app.toast(app.context.getString(R.string.podcast_subscribed_toast, p.title))
                             }
                         }) {
                             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
@@ -652,7 +652,11 @@ fun PodcastScreen(id: Long, contentPadding: PaddingValues) {
             }
             when {
                 shown == null -> item { Box(Modifier.fillMaxWidth().height(160.dp)) { CenteredLoading() } }
-                shown.isEmpty() -> item { MessageBox(stringResource(R.string.podcast_no_episodes), Icons.Rounded.Podcasts, Modifier.height(240.dp)) }
+                shown.isEmpty() -> item { MessageBox(
+                    modifier = Modifier.height(240.dp),
+                    text = stringResource(R.string.podcast_no_episodes),
+                    icon = Icons.Rounded.Podcasts, )
+                }
                 else -> items(shown, key = { it.episode.id }) { item ->
                     EpisodeRow(item, showPodcast = false, onPlay = { app.player.playEpisodes(listOf(item), source = p.title) })
                 }

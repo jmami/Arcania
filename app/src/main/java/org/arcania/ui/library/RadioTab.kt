@@ -126,7 +126,10 @@ fun RadioTab(bottom: Dp) {
             }
         }
         if (list.isEmpty()) {
-            item { MessageBox(stringResource(R.string.radio_empty), Icons.Rounded.Radio, Modifier.padding(top = 48.dp)) }
+            item { MessageBox(
+                modifier = Modifier.padding(top = 48.dp),
+                text = stringResource(R.string.radio_empty),
+                icon = Icons.Rounded.Radio, ) }
         }
         itemsIndexed(list, key = { _, r -> r.station.id }) { i, radio ->
             RadioRow(
@@ -241,7 +244,7 @@ private fun RadioRow(
                         onClick = {
                             menu = false
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, station.homePageUrl!!.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, station.homePageUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                             }
                         },
                     )

@@ -25,6 +25,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -86,9 +87,12 @@ fun PullSearchField(visible: Boolean, query: String, onQuery: (String) -> Unit, 
  * phone's short side; wider screens (landscape) fit more covers of that size.
  */
 @Composable
-fun coverGridColumns(maxWidth: androidx.compose.ui.unit.Dp, perRow: Int, gap: androidx.compose.ui.unit.Dp = 14.dp): Int {
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val portraitWidth = minOf(config.screenWidthDp, config.screenHeightDp).dp
+fun coverGridColumns(
+    maxWidth: androidx.compose.ui.unit.Dp,
+    perRow: Int, gap: androidx.compose.ui.unit.Dp = 14.dp
+): Int {
+    val containerSize = LocalWindowInfo.current.containerSize
+    val portraitWidth = minOf(containerSize.width, containerSize.height).dp
     val n = perRow.coerceIn(1, 6)
     val cell = (portraitWidth - 32.dp - gap * (n - 1)) / n
     return maxOf(n, ((maxWidth - 32.dp + gap) / (cell + gap)).toInt())

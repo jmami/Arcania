@@ -49,7 +49,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -82,7 +81,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -146,7 +144,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
-import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import org.arcania.ui.common.LocalSongMenu
 import org.arcania.ui.common.formatDuration
 import org.arcania.ui.common.formatTotal
@@ -886,7 +885,7 @@ fun QueueSheet(state: PlayerState, onDismiss: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             if (local.isEmpty()) {
-                org.arcania.ui.components.MessageBox(stringResource(R.string.queue_empty), Icons.AutoMirrored.Rounded.QueueMusic)
+                org.arcania.ui.components.MessageBox(text = stringResource(R.string.queue_empty), icon = Icons.AutoMirrored.Rounded.QueueMusic)
             }
             LazyColumn(state = listState, modifier = Modifier.weight(1f).nestedScroll(keepScroll)) {
                 items(local, key = { it.key }) { entry ->
@@ -1018,7 +1017,7 @@ private fun QueueSwipe(
         ) {
             val right = offset.value > 0
             Icon(
-                if (right) Icons.Rounded.PlaylistPlay else Icons.Rounded.DeleteOutline,
+                if (right) Icons.AutoMirrored.Rounded.PlaylistPlay else Icons.Rounded.DeleteOutline,
                 stringResource(if (right) R.string.play_next else R.string.remove_from_queue),
                 tint = if (right) playIcon else removeIcon,
                 modifier = Modifier

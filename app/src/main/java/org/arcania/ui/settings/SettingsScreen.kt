@@ -353,7 +353,7 @@ fun SettingsScreen(contentPadding: PaddingValues) {
             ChipSetting(
                 stringResource(R.string.prefetch), stringResource(R.string.prefetch_desc),
                 listOf(0, 1, 2, 3, 5, 10), settings.prefetchCount,
-                label = { if (it == 0) context.getString(R.string.off) else "$it" },
+                label = { if (it == 0) app.context.getString(R.string.off) else "$it" },
             ) { v -> app.appScope.launch { app.settings.setPrefetchCount(v) } }
             ChipSetting(
                 stringResource(R.string.server_timeout), stringResource(R.string.server_timeout_desc),
@@ -533,7 +533,7 @@ private fun PodcastSettings() {
         ChipSetting(
             stringResource(R.string.podcast_refresh_interval), stringResource(R.string.podcast_refresh_interval_desc),
             listOf(0, 1, 4, 12, 24), settings.podcastRefreshHours,
-            label = { if (it == 0) context.getString(R.string.manual) else context.getString(R.string.hours_short, it) },
+            label = { if (it == 0) app.context.getString(R.string.manual) else app.context.getString(R.string.hours_short, it) },
         ) { v -> app.appScope.launch { app.settings.setPodcastRefreshHours(v) } }
         SwitchItem(
             Icons.Rounded.Download, stringResource(R.string.podcast_auto_download), stringResource(R.string.podcast_auto_download_desc),

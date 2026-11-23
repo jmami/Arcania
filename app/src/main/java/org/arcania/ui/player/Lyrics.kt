@@ -75,7 +75,7 @@ fun LyricsView(song: Song, modifier: Modifier = Modifier, contentColor: Color = 
         is LyricsState.Ready -> {
             val lyrics = s.lyrics
             when {
-                lyrics == null -> MessageBox(stringResource(R.string.no_lyrics), Icons.Rounded.Lyrics, modifier)
+                lyrics == null -> MessageBox(modifier,stringResource(R.string.no_lyrics), Icons.Rounded.Lyrics)
                 lyrics.synced -> SyncedLyrics(lyrics, modifier, contentColor)
                 else -> PlainLyrics(lyrics, modifier, contentColor)
             }

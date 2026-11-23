@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="login_tagline">Tu biblioteca de Navidrome, con estilo.</string>
     <string name="login_server">URL del servidor</string>
-    <string name="login_server_hint">https://musica.ejemplo.com</string>
+    <string name="login_server_hint" tools:ignore="Typos">https://musica.ejemplo.com</string>
     <string name="login_user">Usuario</string>
     <string name="login_password">Contraseña</string>
     <string name="login_connect">Conectar</string>

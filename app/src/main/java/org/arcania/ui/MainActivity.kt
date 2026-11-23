@@ -74,8 +74,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -346,9 +344,13 @@ private fun OfflineBanner() {
  */
 @Composable
 private fun currentTab(nav: NavHostController): TopLevel? {
-    val stack by nav.currentBackStack.collectAsState()
-    return stack.lastOrNull { e -> topLevel.any { e.destination.hasRoute(it.type) } }
-        ?.let { e -> topLevel.first { e.destination.hasRoute(it.type) } }
+    val currentEntry by nav.currentBackStackEntryAsState()
+    val entry = currentEntry ?: return null
+    return remember(entry) {
+        topLevel.lastOrNull { item ->
+            runCatching { nav.getBackStackEntry(item.route) }.isSuccess
+        }
+    }
 }
 
 private fun NavHostController.openTab(item: TopLevel, selected: Boolean) {
