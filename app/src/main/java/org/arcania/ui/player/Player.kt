@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -260,6 +261,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var showSpeed by rememberSaveable { mutableStateOf(false) }
+    var showTimer by rememberSaveable { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
     val artwork = item.mediaMetadata.artworkUri?.toString()
     val radio = item.isRadio
@@ -352,7 +354,8 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         Text(source!!, style = MaterialTheme.typography.labelLarge, color = onDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                if (!music) Spacer(Modifier.size(48.dp))
+                if (podcast) SleepTimerButton(onDark) { showTimer = true }
+                else if (!music) Spacer(Modifier.size(48.dp))
                 else {
                     IconButton(onClick = { app.instantMix(song) }) {
                         Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix), tint = onDark)
@@ -491,13 +494,18 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (compact) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Both sides take the same share of the width, so the middle (speed) stays centred
+                // and long labels ellipsize instead of pushing it.
+                Box(Modifier.weight(1f).padding(end = 16.dp), contentAlignment = Alignment.CenterStart) {
+                    if (podcast) {
+                        PillButton(Icons.AutoMirrored.Rounded.Notes, stringResource(R.string.podcast_notes_short), active = showLyrics) { showLyrics = !showLyrics }
+                    } else if (!radio) {
+                        PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
+                    }
+                }
                 if (podcast) {
-                    PillButton(Icons.AutoMirrored.Rounded.Notes, stringResource(R.string.podcast_show_notes), active = showLyrics) { showLyrics = !showLyrics }
-                    Spacer(Modifier.weight(1f))
                     SpeedChip(state.speed) { showSpeed = true }
                 } else if (!radio) {
-                    PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
-                    Spacer(Modifier.weight(1f))
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             FormatBadge(song)
@@ -512,8 +520,9 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
+                Box(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                    PillButton(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.queue), active = false) { showQueue = true }
+                }
             }
         }
 
@@ -563,6 +572,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
 
     if (showQueue) QueueSheet(state, onDismiss = { showQueue = false })
     if (showSpeed) SpeedSheet(state.speed, onDismiss = { showSpeed = false })
+    if (showTimer) SleepTimerSheet(onDismiss = { showTimer = false })
     if (pickArtist) ArtistPickerSheet(
         artists,
         onDismiss = { pickArtist = false },
@@ -723,7 +733,7 @@ private fun PillButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     ) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1119,3 +1129,158 @@ private fun QueueRow(
     }
 }
 
+
+// ---------------------------------------------------------------------------- sleep timer
+
+private fun formatTimer(ms: Long): String {
+    val total = (ms + 999) / 1000
+    val h = total / 3600
+    val m = total % 3600 / 60
+    val sec = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** Top-bar button of the podcast player; shows the time left while the timer runs. */
+@Composable
+private fun SleepTimerButton(tint: Color, onClick: () -> Unit) {
+    val remaining by LocalContext.current.container.sleepTimer.remaining.collectAsState()
+    val left = remaining
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .background(if (left != null) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (left == null) {
+            Icon(Icons.Rounded.Bedtime, stringResource(R.string.sleep_timer), tint = tint)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // White like the rest of the top bar: the theme colour can vanish on the artwork backdrop.
+                Icon(Icons.Rounded.Bedtime, stringResource(R.string.sleep_timer), tint = tint, modifier = Modifier.size(18.dp))
+                Text(
+                    formatTimer(left), color = tint, maxLines = 1, softWrap = false,
+                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+private val TIMER_PRESETS = listOf(10, 20, 30, 60)
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SleepTimerSheet(onDismiss: () -> Unit) {
+    val app = LocalContext.current.container
+    val settings by app.settings.settings.collectAsState()
+    val remaining by app.sleepTimer.remaining.collectAsState()
+    val last = settings.sleepTimerMinutes
+    var custom by remember { mutableStateOf(false) }
+    var customText by remember { mutableStateOf(last.toString()) }
+    val customMinutes = customText.toIntOrNull()?.takeIf { it in 1..720 }
+    fun start(minutes: Int) {
+        app.sleepTimer.start(minutes)
+        app.appScope.launch { app.settings.setSleepTimerMinutes(minutes) }
+        onDismiss()
+    }
+    fun label(m: Int) = if (m % 60 == 0) app.context.getString(R.string.hours_short, m / 60) else app.context.getString(R.string.minutes_short, m)
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Text(stringResource(R.string.sleep_timer), style = MaterialTheme.typography.titleLarge)
+            val left = remaining
+            if (left != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.sleep_timer_remaining, formatTimer(left)),
+                    style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(5, 15).forEach { m ->
+                        androidx.compose.material3.OutlinedButton(onClick = { app.sleepTimer.extend(m) }) {
+                            Text(stringResource(R.string.add_minutes, m))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.FilledTonalButton(onClick = { app.sleepTimer.cancel(); onDismiss() }) {
+                        Text(stringResource(R.string.sleep_timer_off))
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TIMER_PRESETS.forEach { m ->
+                    androidx.compose.material3.FilterChip(
+                        selected = !custom && m == last,
+                        onClick = { start(m) },
+                        label = { Text(label(m)) },
+                    )
+                }
+                // The last custom length is remembered and shown on its chip.
+                androidx.compose.material3.FilterChip(
+                    selected = custom || last !in TIMER_PRESETS,
+                    onClick = { custom = true },
+                    label = {
+                        Text(
+                            if (last in TIMER_PRESETS) stringResource(R.string.sleep_timer_custom)
+                            else stringResource(R.string.sleep_timer_custom) + " · " + label(last)
+                        )
+                    },
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(custom) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(
+                        customText, { v -> customText = v.filter(Char::isDigit).take(3) },
+                        label = { Text(stringResource(R.string.sleep_timer_minutes)) },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { customMinutes?.let(::start) }),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    androidx.compose.material3.Button(onClick = { customMinutes?.let(::start) }, enabled = customMinutes != null) {
+                        Text(stringResource(R.string.sleep_timer_start))
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.sleep_timer_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SheetSwitch(stringResource(R.string.sleep_timer_auto), stringResource(R.string.sleep_timer_auto_desc), settings.sleepTimerAuto) { v ->
+                app.appScope.launch { app.settings.setSleepTimerAuto(v) }
+            }
+            SheetSwitch(stringResource(R.string.sleep_timer_close_app), stringResource(R.string.sleep_timer_close_app_desc), settings.sleepTimerCloseApp) { v ->
+                app.appScope.launch { app.settings.setSleepTimerCloseApp(v) }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SheetSwitch(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable { onChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

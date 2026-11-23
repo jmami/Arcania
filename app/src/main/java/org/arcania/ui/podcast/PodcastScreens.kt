@@ -1,5 +1,7 @@
 package org.arcania.ui.podcast
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -193,6 +195,7 @@ class PodcastsViewModel(private val app: AppContainer) : ViewModel() {
 // ============================================================================ main tab
 
 private enum class PodcastTab(val label: Int) {
+    SUMMARY(R.string.podcast_tab_summary),
     NEW(R.string.podcast_tab_new),
     SUBSCRIPTIONS(R.string.podcast_tab_subscriptions),
     IN_PROGRESS(R.string.podcast_tab_in_progress),
@@ -215,7 +218,7 @@ fun PodcastsScreen(contentPadding: PaddingValues) {
 private fun PodcastHome(vm: PodcastsViewModel, bottom: androidx.compose.ui.unit.Dp) {
     val app = LocalContext.current.container
     val refreshing by app.podcasts.refreshing.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(PodcastTab.NEW) }
+    var tab by rememberSaveable { mutableStateOf(PodcastTab.SUMMARY) }
     var addUrl by remember { mutableStateOf(false) }
     val nav = LocalNavActions.current
 
@@ -244,6 +247,7 @@ private fun PodcastHome(vm: PodcastsViewModel, bottom: androidx.compose.ui.unit.
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
+                PodcastTab.SUMMARY -> PodcastSummary(vm, bottom, onMore = { tab = it }, onOpen = { nav.openPodcast(it) })
                 PodcastTab.NEW -> EpisodeList(vm.latest.collectAsState().value, bottom, R.string.podcast_no_subscriptions, showPodcast = true)
                 PodcastTab.SUBSCRIPTIONS -> SubscriptionGrid(vm.subscriptions.collectAsState().value, bottom) { nav.openPodcast(it) }
                 PodcastTab.IN_PROGRESS -> EpisodeList(vm.inProgress.collectAsState().value, bottom, R.string.podcast_no_in_progress, showPodcast = true)
@@ -277,34 +281,105 @@ private fun SubscriptionGrid(list: List<PodcastWithCounts>?, bottom: androidx.co
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        items(list, key = { it.podcast.id }) { p ->
-            Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { onOpen(p.podcast.id) }) {
-                Box {
-                    org.arcania.ui.components.CoverArt(
-                        null, Modifier.fillMaxWidth().aspectRatio(1f), url = p.podcast.imageUrl,
-                        shape = MaterialTheme.shapes.medium, placeholder = Icons.Rounded.Podcasts,
-                    )
-                    if (p.unplayed > 0) {
-                        Text(
-                            if (p.unplayed > 99) "99+" else "${p.unplayed}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+        items(list, key = { it.podcast.id }) { p -> SubscriptionCard(p, Modifier.fillMaxWidth()) { onOpen(p.podcast.id) } }
+    }
+}
+
+@Composable
+private fun SubscriptionCard(p: PodcastWithCounts, modifier: Modifier, onOpen: () -> Unit) {
+    Column(modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onOpen)) {
+        Box {
+            org.arcania.ui.components.CoverArt(
+                null, Modifier.fillMaxWidth().aspectRatio(1f), url = p.podcast.imageUrl,
+                shape = MaterialTheme.shapes.medium, placeholder = Icons.Rounded.Podcasts,
+            )
+            if (p.unplayed > 0) {
                 Text(
-                    p.podcast.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+                    if (p.unplayed > 99) "99+" else "${p.unplayed}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
         }
+        Text(
+            p.podcast.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
+        )
+    }
+}
+
+// ============================================================================ summary
+
+private const val SUMMARY_ITEMS = 10
+
+/** First tab: a row of each list (in progress, new, subscriptions, downloads), each leading to its own tab. */
+@Composable
+private fun PodcastSummary(
+    vm: PodcastsViewModel,
+    bottom: androidx.compose.ui.unit.Dp,
+    onMore: (PodcastTab) -> Unit,
+    onOpen: (Long) -> Unit,
+) {
+    val player = LocalContext.current.container.player
+    val inProgress by vm.inProgress.collectAsState()
+    val latest by vm.latest.collectAsState()
+    val subscriptions by vm.subscriptions.collectAsState()
+    val downloads by vm.downloads.collectAsState()
+    if (inProgress == null || latest == null || subscriptions == null || downloads == null) { CenteredLoading(); return }
+    if (subscriptions!!.isEmpty() && downloads!!.isEmpty() && inProgress!!.isEmpty()) {
+        MessageBox(text = stringResource(R.string.podcast_no_subscriptions), icon = Icons.Rounded.Podcasts)
+        return
+    }
+    val source = stringResource(R.string.podcasts)
+
+    @Composable
+    fun EpisodesRow(title: Int, tab: PodcastTab, list: List<EpisodeWithPodcast>) {
+        if (list.isEmpty()) return
+        SummaryHeader(stringResource(title)) { onMore(tab) }
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(list.take(SUMMARY_ITEMS), key = { it.episode.id }) { item ->
+                EpisodeCard(item, onPlay = { player.playEpisodes(listOf(item), source = item.podcastTitle.ifEmpty { source }) })
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottom + 16.dp)) {
+        EpisodesRow(R.string.podcast_tab_in_progress, PodcastTab.IN_PROGRESS, inProgress!!)
+        EpisodesRow(R.string.podcast_tab_new, PodcastTab.NEW, latest!!)
+        if (subscriptions!!.isNotEmpty()) {
+            SummaryHeader(stringResource(R.string.podcast_tab_subscriptions)) { onMore(PodcastTab.SUBSCRIPTIONS) }
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(subscriptions!!.take(SUMMARY_ITEMS), key = { it.podcast.id }) { p ->
+                    SubscriptionCard(p, Modifier.width(120.dp)) { onOpen(p.podcast.id) }
+                }
+            }
+        }
+        EpisodesRow(R.string.podcast_tab_downloads, PodcastTab.DOWNLOADS, downloads!!)
+    }
+}
+
+/** Group title with its "Show more" link on the same line. */
+@Composable
+private fun SummaryHeader(title: String, onMore: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.TextButton(onClick = onMore) { Text(stringResource(R.string.show_more)) }
     }
 }
 

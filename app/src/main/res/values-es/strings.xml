@@ -300,4 +300,21 @@
     <string name="manual">Manual</string>
     <string name="today">Hoy</string>
     <string name="yesterday">Ayer</string>
+    <string name="podcast_notes_short">Notas</string>
+    <string name="sleep_timer">Temporizador</string>
+    <string name="sleep_timer_custom">Personalizado</string>
+    <string name="sleep_timer_minutes">Minutos</string>
+    <string name="sleep_timer_start">Iniciar</string>
+    <string name="sleep_timer_off">Desactivar</string>
+    <string name="sleep_timer_remaining">Se pausará en %1$s</string>
+    <string name="sleep_timer_hint">Solo descuenta mientras suena y baja el volumen poco a poco al final.</string>
+    <string name="sleep_timer_auto">Activar por la noche</string>
+    <string name="sleep_timer_auto_desc">Inicia el temporizador solo cuando suena un podcast entre las 22:00 y las 8:00</string>
+    <string name="sleep_timer_auto_started">Temporizador: %1$d min</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="add_minutes">+%1$d min</string>
+    <string name="sleep_timer_close_app">Cerrar la app por la noche</string>
+    <string name="sleep_timer_close_app_desc">Si el temporizador acaba entre las 22:00 y las 8:00, cierra Arcanía para que los botones de los cascos o el Bluetooth no vuelvan a reproducir</string>
+    <string name="podcast_tab_summary">Resumen</string>
+    <string name="show_more">Mostrar más</string>
 </resources>

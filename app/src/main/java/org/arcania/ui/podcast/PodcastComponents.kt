@@ -4,6 +4,7 @@ import android.content.Intent
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -201,6 +202,73 @@ fun EpisodeRow(
             IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, null) }
             EpisodeMenu(item, menu, onDismiss = { menu = false }, showPodcastLink = showPodcast, onNotes = { notes = true })
         }
+    }
+    if (notes) ShowNotesSheet(item, onDismiss = { notes = false })
+}
+
+/** Compact episode for horizontal rows (summary tab): tap plays, long press opens the menu. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun EpisodeCard(item: EpisodeWithPodcast, onPlay: () -> Unit, width: Dp = 132.dp) {
+    val app = LocalContext.current.container
+    val e = item.episode
+    val playerState by app.player.state.collectAsState()
+    val isCurrent = playerState.current?.episodeId == e.id
+    var menu by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(false) }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val inProgress = e.positionMs > 0 && !e.played && e.durationSec > 0
+
+    Column(
+        Modifier
+            .width(width)
+            .clip(MaterialTheme.shapes.medium)
+            .combinedClickable(
+                onClick = onPlay,
+                onLongClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
+            )
+            .padding(bottom = 6.dp),
+    ) {
+        Box(Modifier.alpha(if (e.played && !isCurrent) 0.55f else 1f)) {
+            PodcastArt(e.imageUrl ?: item.podcastImage, width)
+            if (isCurrent) {
+                Box(
+                    Modifier.size(width).clip(MaterialTheme.shapes.medium).background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center,
+                ) { PlayingIndicator(playerState.isPlaying, color = Color.White) }
+            }
+            if (e.downloadState == EpisodeDownload.DONE) {
+                Icon(
+                    Icons.Rounded.DownloadDone, null, tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(3.dp).size(14.dp),
+                )
+            }
+            if (inProgress) {
+                LinearProgressIndicator(
+                    progress = { (e.positionMs / (e.durationSec * 1000f)).coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 8.dp)
+                        .fillMaxWidth().height(4.dp).clip(CircleShape),
+                    trackColor = Color.Black.copy(alpha = 0.45f),
+                    drawStopIndicator = {},
+                )
+            }
+            EpisodeMenu(item, menu, onDismiss = { menu = false }, showPodcastLink = true, onNotes = { notes = true })
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            e.title, style = MaterialTheme.typography.titleSmall,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        val sub = when {
+            inProgress -> stringResource(R.string.podcast_left, formatTotal(((e.durationSec * 1000L - e.positionMs) / 1000).toInt().coerceAtLeast(0)))
+            else -> listOfNotNull(item.podcastTitle.ifEmpty { null }, formatEpisodeDate(e.pubDate).ifEmpty { null }).joinToString(" · ")
+        }
+        Text(
+            sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp),
+        )
     }
     if (notes) ShowNotesSheet(item, onDismiss = { notes = false })
 }

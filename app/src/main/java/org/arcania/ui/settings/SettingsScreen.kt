@@ -78,6 +78,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.Language
 import org.arcania.ui.common.LocalNavActions
@@ -547,6 +549,14 @@ private fun PodcastSettings() {
             Icons.Rounded.DeleteSweep, stringResource(R.string.podcast_delete_played), stringResource(R.string.podcast_delete_played_desc),
             settings.podcastDeletePlayed,
         ) { v -> app.appScope.launch { app.settings.setPodcastDeletePlayed(v) } }
+        SwitchItem(
+            Icons.Rounded.Bedtime, stringResource(R.string.sleep_timer_auto), stringResource(R.string.sleep_timer_auto_desc),
+            settings.sleepTimerAuto,
+        ) { v -> app.appScope.launch { app.settings.setSleepTimerAuto(v) } }
+        SwitchItem(
+            Icons.Rounded.PowerSettingsNew, stringResource(R.string.sleep_timer_close_app), stringResource(R.string.sleep_timer_close_app_desc),
+            settings.sleepTimerCloseApp,
+        ) { v -> app.appScope.launch { app.settings.setSleepTimerCloseApp(v) } }
         val bytes by app.podcasts.downloadedBytes.collectAsState(0L)
         Item(
             Icons.Rounded.DownloadDone,

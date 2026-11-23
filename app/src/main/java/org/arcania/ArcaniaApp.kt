@@ -108,6 +108,7 @@ class AppContainer(val context: Context) {
     val podcasts = org.arcania.data.podcast.PodcastRepository(context, db, http, settings, appScope)
 
     val player = PlayerConnection(context, appScope)
+    val sleepTimer = org.arcania.playback.SleepTimer()
     val server = ServerMonitor(api, settings, network, appScope).also { m ->
         m.onBack = { appScope.launch { player.retryAfterOutage() } }
         m.onDown = { appScope.launch { player.pauseForOutage() } }

@@ -28,6 +28,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -144,6 +147,7 @@ class PlaybackService : MediaSessionService() {
 
         restoreQueue()
         watchBluetooth()
+        watchSleepTimer()
     }
 
     // ------------------------------------------------------------------ bluetooth auto-play
@@ -179,7 +183,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun onBluetoothConnected() {
-        if (!container.settings.current.playOnBluetooth) return
+        if (!container.settings.current.playOnBluetooth || closedTonight) return
         bluetoothJob?.cancel()
         bluetoothJob = scope.launch {
             // Give the system a moment to route audio to the headphones, so the
@@ -354,6 +358,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun onNewTrack(item: MediaItem?) {
         applySpeed(item)
+        if (player.isPlaying) maybeAutoSleepTimer()
         updateButtons(item)
         if (item?.isRadio == true || item?.isPodcast == true) { scrobbleId = null; return }
         scrobbleId = item?.mediaId
@@ -367,18 +372,77 @@ class PlaybackService : MediaSessionService() {
     private var speedKind = SpeedKind.MUSIC
     private var applyingSpeed = false
 
+    private fun kindOf(item: MediaItem?) = when {
+        item?.isRadio == true -> SpeedKind.RADIO
+        item?.isPodcast == true -> SpeedKind.PODCAST
+        else -> SpeedKind.MUSIC
+    }
+
+    /** Every new track gets the speed saved for its kind, whatever was playing before. */
     private fun applySpeed(item: MediaItem?) {
-        val kind = when {
-            item?.isRadio == true -> SpeedKind.RADIO
-            item?.isPodcast == true -> SpeedKind.PODCAST
-            else -> SpeedKind.MUSIC
-        }
-        if (kind == speedKind) return
+        val kind = kindOf(item)
         speedKind = kind
         val s = container.settings.current
         val speed = when (kind) { SpeedKind.RADIO -> 1f; SpeedKind.PODCAST -> s.podcastSpeed; SpeedKind.MUSIC -> s.playbackSpeed }
+        if (exo.playbackParameters.speed == speed) return
         applyingSpeed = true
         try { exo.playbackParameters = PlaybackParameters(speed) } finally { applyingSpeed = false }
+    }
+
+    // ------------------------------------------------------------------ sleep timer
+
+    /** Counts the timer down while playing, fades out over its last seconds and pauses. */
+    private fun watchSleepTimer() {
+        val timer = container.sleepTimer
+        scope.launch {
+            timer.remaining.map { it != null }.distinctUntilChanged().collectLatest { active ->
+                if (!active) { exo.volume = 1f; return@collectLatest }
+                var last = android.os.SystemClock.elapsedRealtime()
+                while (true) {
+                    delay(250.milliseconds)
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val elapsed = now - last
+                    last = now
+                    if (!player.isPlaying) continue
+                    val left = timer.consume(elapsed) ?: break
+                    exo.volume = (left.toFloat() / SleepTimer.FADE_MS).coerceIn(0f, 1f)
+                    if (left == 0L) {
+                        player.pause()
+                        exo.volume = 1f
+                        timer.finished()
+                        if (container.settings.current.sleepTimerCloseApp && SleepTimer.isNight()) closeForTheNight()
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Ends the session after the timer ran out at night: the queue and position are
+     * saved, open screens close and the service stops, so a headset button or a
+     * Bluetooth reconnection can't start playing again while the user sleeps.
+     */
+    private fun closeForTheNight() {
+        saveEpisodePosition()
+        saveQueue()
+        scope.launch { container.settings.setSleepClosedAt(System.currentTimeMillis()) }
+        container.sleepTimer.requestClose()
+        pauseAllPlayersAndStopSelf()
+    }
+
+    private val closedTonight get() = SleepTimer.closedTonight(container.settings.current.sleepClosedAt)
+
+    /** At night, a podcast starting to play arms the timer by itself (if the user wants that). */
+    private fun maybeAutoSleepTimer() {
+        if (player.currentMediaItem?.isPodcast != true || !player.playWhenReady) return
+        val s = container.settings.current
+        if (!s.sleepTimerAuto) return
+        if (container.sleepTimer.maybeAutoStart(s.sleepTimerMinutes)) {
+            android.widget.Toast.makeText(
+                this, getString(R.string.sleep_timer_auto_started, s.sleepTimerMinutes), android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 
     // ------------------------------------------------------------------ podcasts
@@ -509,7 +573,11 @@ class PlaybackService : MediaSessionService() {
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
             if (applyingSpeed) return
             val speed = playbackParameters.speed
-            when (speedKind) {
+            // Saved for what is playing right now; a change racing a track change is left
+            // to applySpeed, so a podcast speed never ends up as the music one (or back).
+            val kind = kindOf(player.currentMediaItem)
+            if (kind != speedKind) return
+            when (kind) {
                 SpeedKind.RADIO -> Unit
                 SpeedKind.PODCAST -> scope.launch { container.settings.setPodcastSpeed(speed) }
                 SpeedKind.MUSIC -> scope.launch { container.settings.setPlaybackSpeed(speed) }
@@ -519,6 +587,7 @@ class PlaybackService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 if (tickJob?.isActive != true) startTicking()
+                maybeAutoSleepTimer()
             } else {
                 saveQueue()
                 if (player.playbackState != Player.STATE_ENDED) saveEpisodePosition()
@@ -568,6 +637,8 @@ class PlaybackService : MediaSessionService() {
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
         ): ListenableFuture<MediaItemsWithStartPosition> {
+            // Closed by the sleep timer tonight: stay quiet until the morning.
+            if (closedTonight) return Futures.immediateFailedFuture(UnsupportedOperationException("closed for the night"))
             val saved = queueStore.loadBlocking()
             val items = saved?.toMediaItems().orEmpty()
             return Futures.immediateFuture(

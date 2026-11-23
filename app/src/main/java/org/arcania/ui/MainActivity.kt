@@ -1,5 +1,8 @@
 package org.arcania.ui
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -139,6 +142,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(EXTRA_OPEN_PLAYER, false) == true) openPlayerRequests.value++
+        // The sleep timer closed the app for the night.
+        lifecycleScope.launch { container.sleepTimer.closeRequests.collect { finishAndRemoveTask() } }
 
         setContent {
             val app = container

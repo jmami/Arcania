@@ -301,4 +301,21 @@
     <string name="manual">Manual</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
+    <string name="podcast_notes_short">Notes</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_timer_custom">Custom</string>
+    <string name="sleep_timer_minutes">Minutes</string>
+    <string name="sleep_timer_start">Start</string>
+    <string name="sleep_timer_off">Turn off</string>
+    <string name="sleep_timer_remaining">Pausing in %1$s</string>
+    <string name="sleep_timer_hint">Counts down only while playing and fades out at the end.</string>
+    <string name="sleep_timer_auto">Turn on at night</string>
+    <string name="sleep_timer_auto_desc">Starts the timer by itself when a podcast plays between 22:00 and 8:00</string>
+    <string name="sleep_timer_auto_started">Sleep timer: %1$d min</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="add_minutes">+%1$d min</string>
+    <string name="sleep_timer_close_app">Close the app at night</string>
+    <string name="sleep_timer_close_app_desc">When the timer ends between 22:00 and 8:00, close Arcanía so headphone buttons or Bluetooth don\'t start playing again</string>
+    <string name="podcast_tab_summary">Overview</string>
+    <string name="show_more">Show more</string>
 </resources>

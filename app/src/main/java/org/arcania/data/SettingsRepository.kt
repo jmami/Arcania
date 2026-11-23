@@ -88,6 +88,14 @@ data class AppSettings(
     val podcastDeletePlayed: Boolean = false,
     /** Playback speed for podcasts, kept apart from the music one. */
     val podcastSpeed: Float = 1f,
+    /** Last sleep timer length picked, offered again next time. */
+    val sleepTimerMinutes: Int = 30,
+    /** Start the sleep timer by itself when a podcast plays at night (22:00-8:00). */
+    val sleepTimerAuto: Boolean = false,
+    /** When the timer runs out at night, close the app so a headset button or Bluetooth can't restart playback. */
+    val sleepTimerCloseApp: Boolean = false,
+    /** When the timer last closed the app for the night (0 = never). */
+    val sleepClosedAt: Long = 0,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -127,6 +135,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val podcastWifiOnly = booleanPreferencesKey("podcast_wifi_only")
         val podcastDeletePlayed = booleanPreferencesKey("podcast_delete_played")
         val podcastSpeed = androidx.datastore.preferences.core.floatPreferencesKey("podcast_speed")
+        val sleepTimerMinutes = intPreferencesKey("sleep_timer_minutes")
+        val sleepTimerAuto = booleanPreferencesKey("sleep_timer_auto")
+        val sleepTimerCloseApp = booleanPreferencesKey("sleep_timer_close_app")
+        val sleepClosedAt = androidx.datastore.preferences.core.longPreferencesKey("sleep_closed_at")
     }
 
     private fun encode(c: ServerCredentials) = CryptoBox.encrypt(listOf(c.baseUrl, c.username, c.token, c.salt).joinToString("\n"))
@@ -178,6 +190,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             podcastWifiOnly = this[Keys.podcastWifiOnly] ?: true,
             podcastDeletePlayed = this[Keys.podcastDeletePlayed] ?: false,
             podcastSpeed = this[Keys.podcastSpeed] ?: 1f,
+            sleepTimerMinutes = this[Keys.sleepTimerMinutes] ?: 30,
+            sleepTimerAuto = this[Keys.sleepTimerAuto] ?: false,
+            sleepTimerCloseApp = this[Keys.sleepTimerCloseApp] ?: false,
+            sleepClosedAt = this[Keys.sleepClosedAt] ?: 0L,
         )
     }
 
@@ -247,6 +263,10 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setPodcastWifiOnly(v: Boolean) = context.dataStore.edit { it[Keys.podcastWifiOnly] = v }
     suspend fun setPodcastDeletePlayed(v: Boolean) = context.dataStore.edit { it[Keys.podcastDeletePlayed] = v }
     suspend fun setPodcastSpeed(speed: Float) = context.dataStore.edit { it[Keys.podcastSpeed] = speed }
+    suspend fun setSleepTimerMinutes(m: Int) = context.dataStore.edit { it[Keys.sleepTimerMinutes] = m }
+    suspend fun setSleepTimerAuto(v: Boolean) = context.dataStore.edit { it[Keys.sleepTimerAuto] = v }
+    suspend fun setSleepTimerCloseApp(v: Boolean) = context.dataStore.edit { it[Keys.sleepTimerCloseApp] = v }
+    suspend fun setSleepClosedAt(t: Long) = context.dataStore.edit { it[Keys.sleepClosedAt] = t }
     suspend fun setPlaylistColumns(n: Int) = context.dataStore.edit { it[Keys.playlistColumns] = n }
     suspend fun setAdmin(admin: Boolean) = context.dataStore.edit { it[Keys.admin] = admin }
     suspend fun setLastSync(time: Long) = context.dataStore.edit { it[Keys.lastSync] = time }
