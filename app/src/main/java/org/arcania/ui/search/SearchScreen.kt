@@ -18,7 +18,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.CancellationException
+import org.arcania.data.youtube.YouTubeVideo
+import org.arcania.ui.common.Loadable
+import org.arcania.ui.common.formatDuration
+import org.arcania.ui.components.CoverArt
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +92,27 @@ class SearchViewModel(private val app: AppContainer) : ViewModel() {
             SearchState(result = SearchResult(ar, al, so))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchState())
+
+    /** Search YouTube instead of the library (audio only; works without the server). */
+    val youtube = MutableStateFlow(false)
+
+    val youtubeResults: StateFlow<Loadable<List<YouTubeVideo>>> =
+        combine(query.debounce(500).map { it.trim() }.distinctUntilChanged(), youtube) { q, on -> q to on }
+            .flatMapLatest { (q, on) ->
+                if (!on || q.isEmpty()) flowOf(Loadable.Ready(emptyList()))
+                else kotlinx.coroutines.flow.flow {
+                    emit(Loadable.Loading)
+                    emit(
+                        try {
+                            Loadable.Ready(app.youtube.search(q))
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Loadable.Failed(e.message ?: e.javaClass.simpleName)
+                        }
+                    )
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Loadable.Ready(emptyList()))
 }
 
 @Composable
@@ -84,6 +120,7 @@ fun SearchScreen(contentPadding: PaddingValues) {
     val vm = appViewModel { SearchViewModel(it) }
     val query by vm.query.collectAsState()
     val state by vm.state.collectAsState()
+    val youtube by vm.youtube.collectAsState()
     val nav = LocalNavActions.current
     val player = LocalContext.current.container.player
     val focus = remember { FocusRequester() }
@@ -95,8 +132,8 @@ fun SearchScreen(contentPadding: PaddingValues) {
         TextField(
             value = query,
             onValueChange = { vm.query.value = it },
-            placeholder = { Text(stringResource(R.string.search_hint)) },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            placeholder = { Text(stringResource(if (youtube) R.string.search_youtube_hint else R.string.search_hint)) },
+            leadingIcon = { Icon(if (youtube) Icons.Rounded.SmartDisplay else Icons.Rounded.Search, null) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Rounded.Close, null) }
             },
@@ -116,6 +153,23 @@ fun SearchScreen(contentPadding: PaddingValues) {
                 .fillMaxWidth()
                 .focusRequester(focus),
         )
+        // Library or YouTube.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { vm.youtube.value = !youtube }
+                .padding(horizontal = 20.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.SmartDisplay, null, tint = if (youtube) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.search_youtube), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Switch(youtube, { vm.youtube.value = it })
+        }
+        if (youtube) {
+            YouTubeResults(vm, query, contentPadding.calculateBottomPadding())
+            return@Column
+        }
         // The library filter also applies to search: make it visible here.
         val app = LocalContext.current.container
         val filter by app.library.filter.collectAsState()
@@ -137,6 +191,8 @@ fun SearchScreen(contentPadding: PaddingValues) {
                         androidx.compose.material3.FilledTonalButton(onClick = {
                             app.appScope.launch { app.settings.setSelectedFolders(emptySet()) }
                         }) { Text(stringResource(R.string.search_all_libraries)) }
+                    } else {
+                        FilledTonalButton(onClick = { vm.youtube.value = true }) { Text(stringResource(R.string.search_youtube_hint)) }
                     }
                 }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)) {
@@ -166,6 +222,46 @@ fun SearchScreen(contentPadding: PaddingValues) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeResults(vm: SearchViewModel, query: String, bottom: androidx.compose.ui.unit.Dp) {
+    val state by vm.youtubeResults.collectAsState()
+    val player = LocalContext.current.container.player
+    when (val s = state) {
+        Loadable.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
+        is Loadable.Failed -> MessageBox(text = stringResource(R.string.error_generic) + "\n" + s.message, icon = Icons.Rounded.SearchOff)
+        is Loadable.Ready -> when {
+            query.isBlank() -> MessageBox(text = stringResource(R.string.search_youtube_empty), icon = Icons.Rounded.SmartDisplay)
+            s.value.isEmpty() -> MessageBox(text = stringResource(R.string.no_results), icon = Icons.Rounded.SearchOff)
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
+                itemsIndexed(s.value, key = { i, v -> "${v.id}_$i" }) { i, video ->
+                    YouTubeRow(video) { player.playYoutube(s.value, i, source = "YouTube") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeRow(video: YouTubeVideo, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArt(null, Modifier.size(width = 96.dp, height = 54.dp), url = video.thumbnailUrl)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(video.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val details = listOfNotNull(video.channel, video.durationSec.takeIf { it > 0 }?.let { formatDuration(it.toLong()) })
+            if (details.isNotEmpty()) Text(
+                details.joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -24,6 +24,8 @@ data class SavedQueue(
     val auto: List<Int> = emptyList(),
     /** Podcast episodes in the queue (their entries in [songs] carry a "podcast:" id). */
     val episodes: List<SavedEpisode> = emptyList(),
+    /** YouTube videos in the queue (their entries in [songs] carry a "yt:" id). */
+    val videos: List<org.arcania.data.youtube.YouTubeVideo> = emptyList(),
 )
 
 /** Persists the play queue so it survives the process being killed. */

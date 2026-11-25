@@ -154,8 +154,8 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
      */
     private fun watchLoading(c: MediaController) {
         val server = context.container.server
-        // Radio and podcasts do not come from Navidrome: their failures say nothing about it.
-        val radio = c.currentMediaItem?.let { it.isRadio || it.isPodcast } == true
+        // Radio, podcasts and YouTube do not come from Navidrome: their failures say nothing about it.
+        val radio = c.currentMediaItem?.let { it.isRadio || it.isPodcast || it.isYoutube } == true
         if (c.playerError != null && !radio) server.suspect()
         val stuck = c.playbackState == Player.STATE_BUFFERING && c.playWhenReady && !radio
         if (!stuck) { loadingWatch?.cancel(); loadingWatch = null; return }
@@ -173,7 +173,7 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
 
     /** The server is down: stop spinning on a track that cannot load. */
     fun pauseForOutage() = withController {
-        if (currentMediaItem?.let { it.isRadio || it.isPodcast } == true) return@withController
+        if (currentMediaItem?.let { it.isRadio || it.isPodcast || it.isYoutube } == true) return@withController
         if (playWhenReady && (playbackState == Player.STATE_BUFFERING || playerError != null)) {
             resumeAfterOutage = true
             pause()
@@ -296,6 +296,19 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         withController {
             if (mediaItemCount == 0) playSongs(songs)
             else addMediaItems(currentMediaItemIndex + 1, songs.map { it.toMediaItem(api) })
+        }
+    }
+
+    /** Plays the audio of YouTube [videos] as the queue, starting at [index]. */
+    fun playYoutube(videos: List<org.arcania.data.youtube.YouTubeVideo>, index: Int, source: String? = null) {
+        if (videos.isEmpty()) return
+        val items = videos.map { it.toMediaItem() }
+        _source.value = source
+        withController {
+            setMediaItems(items, index.coerceIn(0, items.lastIndex), 0)
+            shuffleModeEnabled = false
+            prepare()
+            play()
         }
     }
 

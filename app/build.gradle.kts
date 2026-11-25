@@ -31,6 +31,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor uses java.time / java.nio APIs.
+        isCoreLibraryDesugaringEnabled = true
     }
 
     buildFeatures {
@@ -88,4 +90,6 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.work.runtime)
+    implementation(libs.newpipe.extractor)
+    coreLibraryDesugaring(libs.android.desugar)
 }

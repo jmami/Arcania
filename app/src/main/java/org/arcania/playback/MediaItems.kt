@@ -246,3 +246,53 @@ fun MediaItem.toSavedEpisode(): SavedEpisode? {
         durationSec = ((m.durationMs ?: 0L) / 1000).toInt(),
     )
 }
+
+// ---------------------------------------------------------------------------- YouTube (audio only)
+
+const val YOUTUBE_ID_PREFIX = "yt:"
+
+val MediaItem.isYoutube: Boolean get() = mediaId.startsWith(YOUTUBE_ID_PREFIX)
+val String.isYoutubeId: Boolean get() = startsWith(YOUTUBE_ID_PREFIX)
+
+/** YouTube video id of an item (null for anything else). */
+val String.youtubeVideoId: String? get() = if (isYoutubeId) removePrefix(YOUTUBE_ID_PREFIX) else null
+
+/**
+ * The URI is the watch page: the real audio URL expires after a few hours,
+ * so the player resolves it when it opens the item.
+ */
+@OptIn(UnstableApi::class)
+fun org.arcania.data.youtube.YouTubeVideo.toMediaItem(): MediaItem {
+    val extras = Bundle().apply {
+        putInt(EXTRA_DURATION, durationSec)
+        putString(EXTRA_QID, java.util.UUID.randomUUID().toString())
+    }
+    val metadata = MediaMetadata.Builder()
+        .setTitle(title)
+        .setArtist(channel)
+        .setDurationMs(durationSec.takeIf { it > 0 }?.let { it * 1000L })
+        .setArtworkUri(thumbnailUrl?.toUri())
+        .setIsPlayable(true)
+        .setIsBrowsable(false)
+        .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        .setExtras(extras)
+        .build()
+    return MediaItem.Builder()
+        .setMediaId(YOUTUBE_ID_PREFIX + id)
+        .setUri(org.arcania.data.youtube.YouTubeRepository.watchUrl(id))
+        .setCustomCacheKey(YOUTUBE_ID_PREFIX + id)
+        .setMediaMetadata(metadata)
+        .build()
+}
+
+fun MediaItem.toYouTubeVideo(): org.arcania.data.youtube.YouTubeVideo? {
+    val id = mediaId.youtubeVideoId ?: return null
+    val m = mediaMetadata
+    return org.arcania.data.youtube.YouTubeVideo(
+        id = id,
+        title = m.title?.toString().orEmpty(),
+        channel = m.artist?.toString(),
+        thumbnailUrl = m.artworkUri?.toString(),
+        durationSec = ((m.durationMs ?: 0L) / 1000).toInt(),
+    )
+}

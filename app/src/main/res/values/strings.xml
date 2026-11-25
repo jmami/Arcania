@@ -73,6 +73,9 @@
     <string name="search_hint">Songs, albums, artists</string>
     <string name="search_empty">Search your whole library</string>
     <string name="no_results">Nothing found</string>
+    <string name="search_youtube">YouTube</string>
+    <string name="search_youtube_hint">Search on YouTube</string>
+    <string name="search_youtube_empty">Search YouTube and play only the audio, even without your server</string>
     <string name="empty">Nothing here yet</string>
     <string name="error_generic">Something went wrong</string>
     <string name="retry">Retry</string>

@@ -106,6 +106,7 @@ class AppContainer(val context: Context) {
     val radios = RadioRepository(db, api, settings, network)
     val sync = SyncManager(db, api, settings, library, downloads, radios)
     val podcasts = org.arcania.data.podcast.PodcastRepository(context, db, http, settings, appScope)
+    val youtube = org.arcania.data.youtube.YouTubeRepository(http)
 
     val player = PlayerConnection(context, appScope)
     val sleepTimer = org.arcania.playback.SleepTimer()

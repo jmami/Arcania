@@ -72,6 +72,9 @@
     <string name="search_hint">Canciones, álbumes, artistas</string>
     <string name="search_empty">Busca en toda tu biblioteca</string>
     <string name="no_results">No se ha encontrado nada</string>
+    <string name="search_youtube">YouTube</string>
+    <string name="search_youtube_hint">Buscar en YouTube</string>
+    <string name="search_youtube_empty">Busca en YouTube y escucha solo el audio, también sin tu servidor</string>
     <string name="empty">Aquí no hay nada todavía</string>
     <string name="error_generic">Algo ha fallado</string>
     <string name="retry">Reintentar</string>

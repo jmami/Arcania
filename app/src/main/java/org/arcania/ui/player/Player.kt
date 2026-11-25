@@ -130,6 +130,7 @@ import org.arcania.playback.qid
 import org.arcania.playback.stationName
 import org.arcania.playback.isAuto
 import org.arcania.playback.isPodcast
+import org.arcania.playback.isYoutube
 import org.arcania.playback.episodeId
 import org.arcania.playback.podcastId
 import androidx.compose.material.icons.rounded.Forward30
@@ -265,8 +266,9 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
     val artwork = item.mediaMetadata.artworkUri?.toString()
     val radio = item.isRadio
     val podcast = item.isPodcast
-    /** A song from the server (not radio, not a podcast): the only kind with lyrics, favourites, mixes… */
-    val music = !radio && !podcast
+    val youtube = item.isYoutube
+    /** A song from the server (not radio, podcast or YouTube): the only kind with lyrics, favourites, mixes… */
+    val music = !radio && !podcast && !youtube
     val nav = org.arcania.ui.common.LocalNavActions.current
     var pickArtist by remember { mutableStateOf(false) }
     // Every credited artist (OpenSubsonic); falls back to the main one offline.
@@ -498,11 +500,11 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 Box(Modifier.weight(1f).padding(end = 16.dp), contentAlignment = Alignment.CenterStart) {
                     if (podcast) {
                         PillButton(Icons.AutoMirrored.Rounded.Notes, stringResource(R.string.podcast_notes_short), active = showLyrics) { showLyrics = !showLyrics }
-                    } else if (!radio) {
+                    } else if (music) {
                         PillButton(Icons.Rounded.Lyrics, stringResource(R.string.lyrics), active = showLyrics) { showLyrics = !showLyrics }
                     }
                 }
-                if (podcast) {
+                if (podcast || youtube) {
                     SpeedChip(state.speed) { showSpeed = true }
                 } else if (!radio) {
                     if (compact) {

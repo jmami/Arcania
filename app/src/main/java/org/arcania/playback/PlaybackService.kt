@@ -87,6 +87,15 @@ class PlaybackService : MediaSessionService() {
         val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, routed)) { spec ->
             val key = spec.key
             if (key != null && key.isRadioId) return@Factory spec.withUri(resolveRadioPlaylist(http, spec.uri))
+            val video = key?.youtubeVideoId
+            if (video != null) {
+                val request = container.youtube.playbackRequest(container.youtube.audioUrl(video))
+                return@Factory spec.buildUpon()
+                    .setUri(request.url)
+                    .setHttpRequestHeaders(spec.httpRequestHeaders + request.headers)
+                    .apply { request.postBody?.let { setHttpMethod(DataSpec.HTTP_METHOD_POST).setHttpBody(it) } }
+                    .build()
+            }
             val episode = key?.episodeId
             if (episode != null) {
                 val file = container.podcasts.localPath(episode)
@@ -239,10 +248,12 @@ class PlaybackService : MediaSessionService() {
         val api = container.api
         val stations = radios.associateBy { RADIO_ID_PREFIX + it.id }
         val podcastEpisodes = episodes.associateBy { PODCAST_ID_PREFIX + it.id }
+        val youtube = videos.associateBy { YOUTUBE_ID_PREFIX + it.id }
         return songs.mapNotNull { song ->
             when {
                 song.id.isRadioId -> stations[song.id]?.toMediaItem()
                 song.id.isPodcastId -> podcastEpisodes[song.id]?.toMediaItem()
+                song.id.isYoutubeId -> youtube[song.id]?.toMediaItem()
                 else -> song.toMediaItem(api)
             }
         }.let { items ->
@@ -267,6 +278,7 @@ class PlaybackService : MediaSessionService() {
                 original = player.originalPositions(),
                 auto = items.indices.filter { items[it].isAuto },
                 episodes = items.mapNotNull { it.toSavedEpisode() }.distinctBy { it.id },
+                videos = items.mapNotNull { it.toYouTubeVideo() }.distinctBy { it.id },
             )
         )
     }
@@ -294,7 +306,7 @@ class PlaybackService : MediaSessionService() {
             withContext(Dispatchers.IO) {
                 for (item in upcoming) {
                     if (!isActive) break
-                    if (item.isRadio || item.isPodcast || container.downloads.localPath(item.mediaId) != null) continue
+                    if (item.isRadio || item.isPodcast || item.isYoutube || container.downloads.localPath(item.mediaId) != null) continue
                     val uri = item.localConfiguration?.uri ?: continue
                     val spec = DataSpec.Builder().setUri(uri).setKey(item.mediaId).build()
                     // If the player already has this song open its cache span is locked and
@@ -360,7 +372,8 @@ class PlaybackService : MediaSessionService() {
         applySpeed(item)
         if (player.isPlaying) maybeAutoSleepTimer()
         updateButtons(item)
-        if (item?.isRadio == true || item?.isPodcast == true) { scrobbleId = null; return }
+        // Only songs from the server are scrobbled.
+        if (item?.isRadio == true || item?.isPodcast == true || item?.isYoutube == true) { scrobbleId = null; return }
         scrobbleId = item?.mediaId
         playedMs = 0
         scrobbled = false
@@ -522,6 +535,9 @@ class PlaybackService : MediaSessionService() {
 
     private var continuing = false
 
+    /** Queue id of the YouTube item already retried after an error (avoids retry loops). */
+    private var youtubeRetried: String? = null
+
     /**
      * When the last song of the queue starts (and repeat is off), fetch similar
      * songs and append them so the music never stops.
@@ -531,7 +547,7 @@ class PlaybackService : MediaSessionService() {
         if (!container.settings.current.autoplay) return
         if (player.repeatMode != Player.REPEAT_MODE_OFF || player.mediaItemCount == 0) return
         if (player.hasNextMediaItem()) return
-        val seed = player.currentMediaItem?.takeIf { !it.isRadio && !it.isPodcast }?.toSong() ?: return
+        val seed = player.currentMediaItem?.takeIf { !it.isRadio && !it.isPodcast && !it.isYoutube }?.toSong() ?: return
         continuing = true
         scope.launch {
             try {
@@ -553,7 +569,7 @@ class PlaybackService : MediaSessionService() {
             if (icyUpdate) return
             onEpisodeTransition(mediaItem, reason)
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || mediaItem?.mediaId != scrobbleId ||
-                mediaItem?.isRadio == true || mediaItem?.isPodcast == true
+                mediaItem?.isRadio == true || mediaItem?.isPodcast == true || mediaItem?.isYoutube == true
             ) {
                 onNewTrack(mediaItem)
             }
@@ -601,7 +617,21 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            // A YouTube audio URL can expire or be revoked mid-play: resolve it again, once.
+            val item = player.currentMediaItem ?: return
+            val video = item.mediaId.youtubeVideoId ?: return
+            container.youtube.invalidate(video)
+            if (youtubeRetried == item.qid) return
+            youtubeRetried = item.qid
+            val position = player.currentPosition
+            exo.seekTo(position)
+            exo.prepare()
+            exo.play()
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) youtubeRetried = null
             // The last item of the queue played to its end.
             if (playbackState == Player.STATE_ENDED) player.currentMediaItem?.episodeId?.let(::markEpisodePlayed)
         }
@@ -627,6 +657,10 @@ class PlaybackService : MediaSessionService() {
                     .build()
                 else if (item.isPodcast) item.buildUpon()
                     .setUri(item.episodeAudioUrl)
+                    .setCustomCacheKey(item.mediaId)
+                    .build()
+                else if (item.isYoutube) item.buildUpon()
+                    .setUri(org.arcania.data.youtube.YouTubeRepository.watchUrl(item.mediaId.youtubeVideoId!!))
                     .setCustomCacheKey(item.mediaId)
                     .build()
                 else item.buildUpon()

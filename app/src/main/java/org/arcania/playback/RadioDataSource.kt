@@ -29,8 +29,9 @@ class RadioRoutingDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         // Podcast episodes are long one-off files: caching them would only evict music.
+        // YouTube streams are POST requests to short-lived URLs: not cacheable either.
         val key = dataSpec.key
-        val source = if (key != null && (key.isRadioId || key.isPodcastId)) direct else cached
+        val source = if (key != null && (key.isRadioId || key.isPodcastId || key.isYoutubeId)) direct else cached
         current = source
         return source.open(dataSpec)
     }
