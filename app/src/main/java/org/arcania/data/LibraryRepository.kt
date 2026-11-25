@@ -31,6 +31,9 @@ data class LibraryFilter(val folders: Set<String>, val offline: Boolean) {
 /** Years either side of the seed song that count as the same era. */
 private const val YEAR_SPAN = 3
 
+/** Songs of a multi-song seed that get asked to the server for similar songs. */
+private const val SIMILAR_SEEDS = 4
+
 enum class AlbumOrder { NAME, ARTIST, NEWEST, YEAR, MOST_PLAYED, RECENT, RANDOM }
 
 /**
@@ -95,6 +98,9 @@ class LibraryRepository(
     suspend fun randomArtists(limit: Int) = filter.value.let { f -> db.artists().random(f.all, f.folders, f.offline, limit).map { it.toArtist() } }
     fun starredArtists() = filtered { f -> db.artists().starred(f.all, f.folders, f.offline) }.map { l -> l.map { it.toArtist() } }
     fun artistTopSongs(artistId: String, limit: Int = 10) = filtered { f -> db.songs().topByArtist(artistId, f.all, f.folders, f.offline, limit) }.map { l -> l.map { it.toSong() } }
+    fun artistSongsFlow(artistId: String) = filtered { f -> db.songs().byArtist(artistId, f.all, f.folders, f.offline) }.map { l -> l.map { it.toSong() } }
+    fun artistGenres(artistId: String) = filtered { f -> db.songs().genresByArtist(artistId, f.all, f.folders, f.offline) }.map { l -> l.map { it.genre } }
+    fun genreSongs(genre: String) = filtered { f -> db.songs().byGenre(genre, f.all, f.folders, f.offline) }.map { l -> l.map { it.toSong() } }
     suspend fun artistSongs(artistId: String) = filter.value.let { f -> db.songs().allByArtist(artistId, f.all, f.folders, f.offline).map { it.toSong() } }
 
     // ------------------------------------------------------------------ songs
@@ -184,50 +190,66 @@ class LibraryRepository(
         return picks.values.shuffled().take(count)
     }
 
+    /** Instant mix around a single song (see the list version). */
+    suspend fun instantMix(seed: Song, criteria: Set<MixCriterion>, size: Int = 50): List<Song> =
+        instantMix(listOf(seed), criteria, size)
+
     /**
-     * Instant mix: songs like [seed] by the chosen [criteria] (same artist, same
-     * genre, a year within [YEAR_SPAN], the server's similar songs). Candidates
-     * come from each criterion; the more criteria a song matches the likelier it
-     * is picked, so with several selected the mix blends them. Never the seed
-     * itself and never songs excluded from mixes.
+     * Instant mix: songs like [seeds] by the chosen [criteria] (same artist, same
+     * genre, a year within [YEAR_SPAN], the server's similar songs). With several
+     * seeds (an album, a playlist…) each criterion uses the seeds' most common
+     * artists, genres and years. Candidates come from each criterion; the more
+     * criteria a song matches the likelier it is picked, so with several selected
+     * the mix blends them. Never a seed itself and never songs excluded from mixes.
      */
-    suspend fun instantMix(seed: Song, criteria: Set<MixCriterion>, size: Int = 50): List<Song> {
+    suspend fun instantMix(seeds: List<Song>, criteria: Set<MixCriterion>, size: Int = 50): List<Song> {
+        if (seeds.isEmpty()) return emptyList()
         val f = filter.value
         val s = db.songs()
         val excluded = db.mixExclusions().idsNow().toSet()
+        val seedIds = seeds.map { it.id }.toSet()
         val pool = LinkedHashMap<String, Song>()
-        fun add(list: List<Song>) = list.forEach { if (it.id != seed.id && it.id !in excluded) pool.putIfAbsent(it.id, it) }
+        fun add(list: List<Song>) = list.forEach { if (it.id !in seedIds && it.id !in excluded) pool.putIfAbsent(it.id, it) }
+        /** The [n] most frequent non-null values. */
+        fun <T> top(n: Int, pick: (Song) -> T?): List<T> =
+            seeds.mapNotNull(pick).groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(n).map { it.key }
 
         val similar = HashSet<String>()
         if (MixCriterion.SIMILAR in criteria && !f.offline) {
-            val server = runCatching { api.similarSongs(seed.id, 60) }.getOrDefault(emptyList())
+            // A few seeds only: one server request each.
+            val sample = if (seeds.size <= SIMILAR_SEEDS) seeds else seeds.shuffled().take(SIMILAR_SEEDS)
+            val server = sample.flatMap { seed ->
+                runCatching { api.similarSongs(seed.id, 60 / sample.size) }.getOrDefault(emptyList())
+            }
             // Keep only songs the local library has (respects the library filter).
-            val allowed = s.byIds(server.map { it.id })
+            val allowed = s.byIds(server.map { it.id }.distinct())
                 .filter { f.all || it.folderId in f.folders }
                 .associateBy { it.id }
             val local = server.mapNotNull { allowed[it.id]?.toSong() }
             local.forEach { similar += it.id }
             add(local)
         }
-        val artistId = seed.artistId
-        if (MixCriterion.ARTIST in criteria && artistId != null) {
-            add(s.randomByArtist(artistId, f.all, f.folders, f.offline, size).map { it.toSong() })
+        val artists = top(4) { it.artistId }
+        if (MixCriterion.ARTIST in criteria) artists.forEach { a ->
+            add(s.randomByArtist(a, f.all, f.folders, f.offline, size / artists.size + 1).map { it.toSong() })
         }
-        val genre = seed.genre?.takeIf { it.isNotBlank() }
-        if (MixCriterion.GENRE in criteria && genre != null) {
-            add(s.randomByGenre(genre, f.all, f.folders, f.offline, size * 2).map { it.toSong() })
+        val genres = top(4) { it.genre?.takeIf { g -> g.isNotBlank() } }
+        if (MixCriterion.GENRE in criteria) genres.forEach { g ->
+            add(s.randomByGenre(g, f.all, f.folders, f.offline, size * 2 / genres.size + 1).map { it.toSong() })
         }
-        val year = seed.year?.takeIf { it > 0 }
-        if (MixCriterion.YEAR in criteria && year != null) {
-            add(s.randomByYears(year - YEAR_SPAN, year + YEAR_SPAN, f.all, f.folders, f.offline, size * 2).map { it.toSong() })
+        val years = top(3) { it.year?.takeIf { y -> y > 0 } }
+        if (MixCriterion.YEAR in criteria) years.forEach { y ->
+            add(s.randomByYears(y - YEAR_SPAN, y + YEAR_SPAN, f.all, f.folders, f.offline, size * 2 / years.size + 1).map { it.toSong() })
         }
 
+        val artistSet = artists.toSet()
+        val genreSet = genres.map { it.lowercase() }.toSet()
         fun score(song: Song): Int {
             var n = 0
-            if (MixCriterion.ARTIST in criteria && artistId != null && song.artistId == artistId) n++
-            if (MixCriterion.GENRE in criteria && genre != null && song.genre.equals(genre, ignoreCase = true)) n++
+            if (MixCriterion.ARTIST in criteria && song.artistId != null && song.artistId in artistSet) n++
+            if (MixCriterion.GENRE in criteria && song.genre?.lowercase() in genreSet) n++
             val y = song.year
-            if (MixCriterion.YEAR in criteria && year != null && y != null && kotlin.math.abs(y - year) <= YEAR_SPAN) n++
+            if (MixCriterion.YEAR in criteria && y != null && years.any { kotlin.math.abs(y - it) <= YEAR_SPAN }) n++
             if (song.id in similar) n++
             return n
         }
@@ -239,7 +261,7 @@ class LibraryRepository(
             .take(size)
         // Nothing matched (e.g. no genre or year tags): fall back to random songs.
         if (picked.isEmpty()) {
-            return s.random(f.all, f.folders, f.offline, size).map { it.toSong() }.filter { it.id != seed.id && it.id !in excluded }
+            return s.random(f.all, f.folders, f.offline, size).map { it.toSong() }.filter { it.id !in seedIds && it.id !in excluded }
         }
         return spreadArtists(picked)
     }

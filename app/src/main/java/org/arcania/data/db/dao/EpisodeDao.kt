@@ -10,6 +10,8 @@ import org.arcania.data.db.EpisodeDownloadInfo
 import org.arcania.data.db.EpisodeEntity
 import org.arcania.data.db.EpisodeWithPodcast
 
+/** Mirrors [org.arcania.data.db.EPISODE_IN_PROGRESS_AT] (Room queries need a literal). */
+private const val IN_PROGRESS_SQL = "0.05"
 private const val WITH_PODCAST = "SELECT e.*, p.title AS p_title, p.imageUrl AS p_image FROM podcast_episodes e JOIN podcasts p ON p.id = e.podcastId"
 
 @Dao
@@ -48,7 +50,7 @@ interface EpisodeDao {
     @Query("$WITH_PODCAST WHERE p.subscribed ORDER BY e.pubDate DESC LIMIT :limit")
     fun latest(limit: Int): Flow<List<EpisodeWithPodcast>>
 
-    @Query("$WITH_PODCAST WHERE p.subscribed AND NOT e.played AND e.positionMs > 0 ORDER BY e.lastPlayedAt DESC")
+    @Query("$WITH_PODCAST WHERE p.subscribed AND NOT e.played AND e.positionMs > 0 AND (e.durationSec <= 0 OR e.positionMs >= e.durationSec * 1000 * $IN_PROGRESS_SQL) ORDER BY e.lastPlayedAt DESC")
     fun inProgress(): Flow<List<EpisodeWithPodcast>>
 
     @Query("$WITH_PODCAST WHERE e.downloadState != -1 ORDER BY e.downloadQueuedAt DESC")
@@ -85,6 +87,10 @@ interface EpisodeDao {
 
     @Query("UPDATE podcast_episodes SET positionMs = :positionMs, lastPlayedAt = :time WHERE id = :id")
     suspend fun setPosition(id: Long, positionMs: Long, time: Long)
+
+    /** Position saved and the played flag set or cleared, without touching the download. */
+    @Query("UPDATE podcast_episodes SET positionMs = :positionMs, played = :played, lastPlayedAt = :time WHERE id = :id")
+    suspend fun setPositionAndPlayed(id: Long, positionMs: Long, played: Boolean, time: Long)
 
     @Query("UPDATE podcast_episodes SET durationSec = :durationSec WHERE id = :id AND durationSec != :durationSec")
     suspend fun setDuration(id: Long, durationSec: Int)

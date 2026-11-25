@@ -97,7 +97,7 @@ import org.arcania.ui.common.LoadViewModel
 import org.arcania.ui.common.LocalNavActions
 import org.arcania.ui.common.appViewModel
 import org.arcania.ui.components.AlbumCard
-import org.arcania.ui.components.ArtistRow
+import org.arcania.ui.components.ArtistGridItem
 import org.arcania.ui.components.CenteredLoading
 import org.arcania.ui.components.LibraryPickerSheet
 import org.arcania.ui.components.LoadableContent
@@ -363,13 +363,24 @@ private fun ArtistsTab(vm: LibraryViewModel, bottom: androidx.compose.ui.unit.Dp
     if (all.isEmpty()) { EmptyLibrary(); return }
     val list = remember(all, needle) { if (needle.isEmpty()) all else all.filter { matches(needle, it.name) } }
     if (list.isEmpty()) { NoResults(); return }
-    val state = rememberLazyListState()
+    val state = rememberLazyGridState()
     LaunchedEffect(needle) { state.scrollToItem(0) }
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = state, contentPadding = PaddingValues(bottom = bottom + 16.dp), modifier = Modifier.fillMaxSize().nestedScroll(pull)) {
-            items(list, key = { it.id }) { ArtistRow(it) { nav.openArtist(it.id) } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Three round portraits per row in portrait, more when there is room.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(coverGridColumns(maxWidth, 3)),
+            state = state,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottom + 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().nestedScroll(pull),
+        ) {
+            items(list.size, key = { list[it].id }) { i ->
+                val artist = list[i]
+                ArtistGridItem(artist) { nav.openArtist(artist.id) }
+            }
         }
-        ListScroller(state, list.size, headers = 0, bottom = bottom, label = { sectionLetter(list[it].name) })
+        GridScroller(state, list.size, headers = 0, bottom = bottom, label = { sectionLetter(list[it].name) })
     }
 }
 

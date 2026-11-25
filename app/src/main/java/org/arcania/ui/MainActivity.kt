@@ -117,6 +117,8 @@ import kotlin.reflect.KClass
 @Serializable data class AlbumRoute(val id: String)
 @Serializable data class ArtistRoute(val id: String)
 @Serializable data class PlaylistRoute(val id: String)
+@Serializable data class ArtistSongsRoute(val id: String, val name: String)
+@Serializable data class GenreRoute(val genre: String)
 @Serializable data object PodcastsRoute
 @Serializable data class PodcastRoute(val id: Long)
 
@@ -290,6 +292,11 @@ private fun MainContent(openPlayerRequest: Int) {
                         composable<AlbumRoute> { AlbumScreen(it.toRoute<AlbumRoute>().id, content) }
                         composable<ArtistRoute> { ArtistScreen(it.toRoute<ArtistRoute>().id, content) }
                         composable<PlaylistRoute> { PlaylistScreen(it.toRoute<PlaylistRoute>().id, content) }
+                        composable<ArtistSongsRoute> {
+                            val r = it.toRoute<ArtistSongsRoute>()
+                            org.arcania.ui.detail.ArtistSongsScreen(r.id, r.name, content)
+                        }
+                        composable<GenreRoute> { org.arcania.ui.detail.GenreSongsScreen(it.toRoute<GenreRoute>().genre, content) }
                         composable<PodcastsRoute> { org.arcania.ui.podcast.PodcastsScreen(content) }
                         composable<PodcastRoute> { org.arcania.ui.podcast.PodcastScreen(it.toRoute<PodcastRoute>().id, content) }
                     }
@@ -333,7 +340,7 @@ private fun OfflineBanner() {
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp),
     ) {
-        androidx.compose.foundation.layout.Row(
+        Row(
             Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
@@ -447,6 +454,8 @@ private class NavActionsImpl(private val nav: NavHostController) : NavActions {
     override fun openAlbum(id: String) = nav.navigate(AlbumRoute(id))
     override fun openArtist(id: String) = nav.navigate(ArtistRoute(id))
     override fun openPlaylist(id: String) = nav.navigate(PlaylistRoute(id))
+    override fun openArtistSongs(id: String, name: String) = nav.navigate(ArtistSongsRoute(id, name))
+    override fun openGenre(genre: String) = nav.navigate(GenreRoute(genre))
     override fun openSettings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
     override fun openRadio() = nav.navigate(RadioRoute) { launchSingleTop = true }
     override fun openPodcast(id: Long) = nav.navigate(PodcastRoute(id))

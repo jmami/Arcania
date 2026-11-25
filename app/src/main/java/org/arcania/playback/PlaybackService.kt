@@ -450,16 +450,18 @@ class PlaybackService : MediaSessionService() {
     /** The episode being played, with the last position seen (saved when it changes). */
     private var trackedEpisode: Long? = null
     private var trackedPosition = 0L
+    private var trackedDuration = 0L
 
     private fun saveEpisodePosition() {
         val id = player.currentMediaItem?.episodeId ?: return
         val pos = player.currentPosition
+        val duration = player.duration.takeIf { it > 0 } ?: 0L
         trackedEpisode = id
         trackedPosition = pos
-        val durationSec = (player.duration.takeIf { it > 0 } ?: 0L) / 1000
+        trackedDuration = duration
         scope.launch {
-            container.podcasts.savePosition(id, pos)
-            container.podcasts.saveDuration(id, durationSec.toInt())
+            container.podcasts.saveDuration(id, (duration / 1000).toInt())
+            container.podcasts.savePosition(id, pos, duration)
         }
     }
 
@@ -476,11 +478,16 @@ class PlaybackService : MediaSessionService() {
         val previous = trackedEpisode
         if (previous != null && previous != item?.episodeId) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markEpisodePlayed(previous)
-            else { val pos = trackedPosition; scope.launch { container.podcasts.savePosition(previous, pos) } }
+            else {
+                val pos = trackedPosition
+                val duration = trackedDuration
+                scope.launch { container.podcasts.savePosition(previous, pos, duration, leaving = true) }
+            }
         }
         val id = item?.episodeId
         trackedEpisode = id
         trackedPosition = 0
+        trackedDuration = 0
         if (id == null || restoring || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
         scope.launch {
             val e = container.podcasts.episodeNow(id)?.episode ?: return@launch

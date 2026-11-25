@@ -18,6 +18,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.arcania.data.SettingsRepository
 import org.arcania.data.db.ArcaniaDatabase
+import org.arcania.data.db.EPISODE_IN_PROGRESS_AT
+import org.arcania.data.db.EPISODE_PLAYED_AT
 import org.arcania.data.db.EpisodeDownload
 import org.arcania.data.db.EpisodeEntity
 import org.arcania.data.db.EpisodeWithPodcast
@@ -176,7 +178,24 @@ class PodcastRepository(
 
     // ------------------------------------------------------------------ playback state
 
-    suspend fun savePosition(id: Long, positionMs: Long) = episodes.setPosition(id, positionMs, System.currentTimeMillis())
+    /**
+     * Saves where playback is. Past [EPISODE_PLAYED_AT] the episode counts as listened:
+     * while it is still the current item only the flag is set (its download stays, it may
+     * still be playing); once [leaving] it, it gets the full [setPlayed] treatment.
+     * Listening again to a played episode past [EPISODE_IN_PROGRESS_AT] makes it in progress again.
+     */
+    suspend fun savePosition(id: Long, positionMs: Long, durationMs: Long = 0, leaving: Boolean = false) {
+        val e = episodes.get(id) ?: return
+        val total = durationMs.takeIf { it > 0 } ?: (e.durationSec * 1000L)
+        val fraction = if (total > 0) positionMs.toFloat() / total else 0f
+        val now = System.currentTimeMillis()
+        when {
+            fraction >= EPISODE_PLAYED_AT ->
+                if (leaving) setPlayed(listOf(id), true) else episodes.setPositionAndPlayed(id, positionMs, true, now)
+            e.played && fraction >= EPISODE_IN_PROGRESS_AT -> episodes.setPositionAndPlayed(id, positionMs, false, now)
+            else -> episodes.setPosition(id, positionMs, now)
+        }
+    }
     suspend fun saveDuration(id: Long, durationSec: Int) { if (durationSec > 0) episodes.setDuration(id, durationSec) }
 
     suspend fun setPlayed(ids: List<Long>, played: Boolean) {

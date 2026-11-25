@@ -179,4 +179,14 @@ class AppContainer(val context: Context) {
             toast(context.getString(R.string.instant_mix_started, mix.size))
         }
     }
+
+    /** Instant mix seeded by every song of a collection (album, artist, playlist…), played after it. */
+    fun instantMix(songs: List<org.arcania.data.api.Song>, title: String) {
+        if (songs.isEmpty()) return
+        appScope.launch {
+            val mix = withContext(Dispatchers.IO) { library.instantMix(songs, settings.current.instantMix) }
+            player.playCollectionMix(songs, mix, context.getString(R.string.instant_mix_of, title))
+            toast(context.getString(R.string.instant_mix_started, mix.size))
+        }
+    }
 }

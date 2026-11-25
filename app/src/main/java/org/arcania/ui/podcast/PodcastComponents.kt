@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -72,6 +71,7 @@ import kotlinx.coroutines.launch
 import org.arcania.R
 import org.arcania.container
 import org.arcania.data.db.EpisodeDownload
+import org.arcania.data.db.inProgress
 import org.arcania.data.db.EpisodeWithPodcast
 import org.arcania.playback.episodeId
 import org.arcania.ui.common.LocalNavActions
@@ -177,7 +177,7 @@ fun EpisodeRow(
                 }
                 val durationSec = e.durationSec.toLong()
                 val time = when {
-                    e.positionMs > 0 && durationSec > 0 && !e.played ->
+                    e.inProgress && durationSec > 0 ->
                         stringResource(R.string.podcast_left, formatTotal(((durationSec * 1000 - e.positionMs) / 1000).toInt().coerceAtLeast(0)))
                     durationSec > 0 -> formatTotal(durationSec.toInt())
                     else -> null
@@ -189,7 +189,7 @@ fun EpisodeRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (e.positionMs > 0 && !e.played && e.durationSec > 0) {
+            if (e.inProgress && e.durationSec > 0) {
                 LinearProgressIndicator(
                     progress = { (e.positionMs / (e.durationSec * 1000f)).coerceIn(0f, 1f) },
                     modifier = Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).height(3.dp).clip(CircleShape),
@@ -217,7 +217,7 @@ fun EpisodeCard(item: EpisodeWithPodcast, onPlay: () -> Unit, width: Dp = 132.dp
     var menu by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val inProgress = e.positionMs > 0 && !e.played && e.durationSec > 0
+    val inProgress = e.inProgress && e.durationSec > 0
 
     Column(
         Modifier
@@ -321,7 +321,7 @@ fun EpisodeMenu(
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.play_next)) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) },
+            leadingIcon = { Icon(org.arcania.ui.components.PlayNextIcon, null) },
             onClick = { onDismiss(); app.player.playEpisodeNext(listOf(item)) },
         )
         DropdownMenuItem(

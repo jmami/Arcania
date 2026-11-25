@@ -146,7 +146,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import org.arcania.ui.common.LocalSongMenu
 import org.arcania.ui.common.formatDuration
 import org.arcania.ui.common.formatTotal
@@ -1027,7 +1026,7 @@ private fun QueueSwipe(
         ) {
             val right = offset.value > 0
             Icon(
-                if (right) Icons.AutoMirrored.Rounded.PlaylistPlay else Icons.Rounded.DeleteOutline,
+                if (right) org.arcania.ui.components.PlayNextIcon else Icons.Rounded.DeleteOutline,
                 stringResource(if (right) R.string.play_next else R.string.remove_from_queue),
                 tint = if (right) playIcon else removeIcon,
                 modifier = Modifier

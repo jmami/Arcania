@@ -68,6 +68,19 @@ data class EpisodeEntity(
     val search: String,
 )
 
+/** Share of an episode after which it counts as started (shown and listed as in progress). */
+const val EPISODE_IN_PROGRESS_AT = 0.05f
+/** Share of an episode after which it counts as listened (same defaults as Jellyfin / Emby). */
+const val EPISODE_PLAYED_AT = 0.90f
+
+/** Fraction listened, or null when the duration is unknown. */
+val EpisodeEntity.progress: Float?
+    get() = if (durationSec > 0) (positionMs / (durationSec * 1000f)).coerceIn(0f, 1f) else null
+
+/** Started (past [EPISODE_IN_PROGRESS_AT]) and not finished. */
+val EpisodeEntity.inProgress: Boolean
+    get() = !played && positionMs > 0 && (progress ?: 1f) >= EPISODE_IN_PROGRESS_AT
+
 /** An episode together with the podcast it belongs to (for lists mixing several podcasts). */
 data class EpisodeWithPodcast(
     @androidx.room.Embedded val episode: EpisodeEntity,

@@ -63,6 +63,8 @@ interface NavActions {
     fun openAlbum(id: String)
     fun openArtist(id: String)
     fun openPlaylist(id: String)
+    fun openArtistSongs(id: String, name: String)
+    fun openGenre(genre: String)
     fun openSettings()
     fun openRadio()
     fun openPodcast(id: Long)

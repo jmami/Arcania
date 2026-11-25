@@ -261,9 +261,19 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
      * playing and the rest of the queue is replaced by [mix]; otherwise [seed]
      * starts now followed by [mix].
      */
-    fun playMix(seed: Song, mix: List<Song>, source: String?) {
+    fun playMix(seed: Song, mix: List<Song>, source: String?) = playCollectionMix(listOf(seed), mix, source)
+
+    /**
+     * A mix built around a whole collection: if one of [collection]'s songs is
+     * playing it keeps playing, followed by the rest of the collection and [mix];
+     * otherwise the collection plays from its start followed by [mix]. Either way
+     * the previous queue is replaced.
+     */
+    fun playCollectionMix(collection: List<Song>, mix: List<Song>, source: String?) {
+        if (collection.isEmpty()) return
         withController {
-            if (mediaItemCount > 0 && currentMediaItem?.mediaId == seed.id) {
+            val at = if (mediaItemCount > 0) collection.indexOfFirst { it.id == currentMediaItem?.mediaId } else -1
+            if (at >= 0) {
                 _source.value = source
                 // Back to queue order first, so "the rest" is well defined.
                 shuffleModeEnabled = false
@@ -271,12 +281,12 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
                 if (now + 1 < mediaItemCount) removeMediaItems(now + 1, mediaItemCount)
                 if (now > 0) removeMediaItems(0, now)
                 val ended = playbackState == Player.STATE_ENDED
-                addMediaItems(mix.map { it.toMediaItem(api) })
+                addMediaItems((collection.drop(at + 1) + mix).map { it.toMediaItem(api) })
                 // A song that had already finished starts again rather than skipping ahead.
                 if (ended) seekToDefaultPosition(0)
                 if (!isPlaying) { prepare(); play() }
             } else {
-                playSongs(listOf(seed) + mix, source = source)
+                playSongs(collection + mix, source = source)
             }
         }
     }

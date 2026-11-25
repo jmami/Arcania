@@ -405,6 +405,29 @@ fun ArtistRow(artist: Artist, onClick: () -> Unit) {
     }
 }
 
+/** Grid cell for the artists tab: round portrait filling the cell, name underneath. */
+@Composable
+fun ArtistGridItem(artist: Artist, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CoverArt(
+            artist.coverArt, Modifier.fillMaxWidth().aspectRatio(1f), size = 300,
+            shape = CircleShape, placeholder = Icons.Rounded.Person,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            artist.name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 fun ArtistBubble(artist: Artist, onClick: () -> Unit) {
     Column(

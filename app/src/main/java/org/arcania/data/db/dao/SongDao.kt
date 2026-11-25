@@ -60,6 +60,15 @@ interface SongDao {
     @Query("SELECT * FROM songs s WHERE (s.artistId = :artistId OR s.albumId IN (SELECT id FROM albums WHERE artistId = :artistId)) AND $SONG_FILTER")
     suspend fun allByArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): List<SongEntity>
 
+    @Query("SELECT * FROM songs s WHERE (s.artistId = :artistId OR s.albumId IN (SELECT id FROM albums WHERE artistId = :artistId)) AND $SONG_FILTER ORDER BY s.year, s.album COLLATE NOCASE, s.discNumber, s.track, s.title")
+    fun byArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): Flow<List<SongEntity>>
+
+    @Query("SELECT genre, COUNT(*) AS count FROM songs s WHERE (s.artistId = :artistId OR s.albumId IN (SELECT id FROM albums WHERE artistId = :artistId)) AND genre IS NOT NULL AND genre != '' AND $SONG_FILTER GROUP BY genre ORDER BY count DESC")
+    fun genresByArtist(artistId: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): Flow<List<GenreCount>>
+
+    @Query("SELECT * FROM songs s WHERE s.genre = :genre AND $SONG_FILTER ORDER BY s.artist COLLATE NOCASE, s.year, s.album COLLATE NOCASE, s.discNumber, s.track")
+    fun byGenre(genre: String, allFolders: Boolean, folders: Collection<String>, offline: Boolean): Flow<List<SongEntity>>
+
     @Query(
         "SELECT * FROM songs s WHERE s.search LIKE '%' || :q || '%' " +
             "AND $SONG_FILTER ORDER BY (s.search LIKE :q || '%') DESC, title COLLATE NOCASE LIMIT :limit"

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -145,7 +144,7 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
             MenuItem(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) {
                 close { app.instantMix(song) }
             }
-            MenuItem(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.play_next)) {
+            MenuItem(org.arcania.ui.components.PlayNextIcon, stringResource(R.string.play_next)) {
                 close { app.player.playNext(listOf(song)); app.toast(playNextMsg) }
             }
             MenuItem(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) {

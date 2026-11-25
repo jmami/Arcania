@@ -59,7 +59,10 @@
     <string name="create">Crear</string>
     <string name="cancel">Cancelar</string>
 
-    <string name="top_songs">Canciones populares</string>
+    <string name="top_songs">Top canciones</string>
+    <string name="show_all">Mostrar todas</string>
+    <string name="all_songs">Todas las canciones</string>
+    <string name="genres">Géneros</string>
     <string name="albums">Álbumes</string>
     <string name="artists">Artistas</string>
     <string name="songs">Canciones</string>

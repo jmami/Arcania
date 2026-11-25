@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
@@ -85,12 +84,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DownloadDone
-import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.OfflinePin
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Switch
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -102,8 +99,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import org.arcania.ui.common.Loadable
-import org.arcania.ui.components.GroupDownload
-import org.arcania.ui.components.rememberGroupDownload
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -121,7 +116,6 @@ import org.arcania.ui.common.LoadViewModel
 import org.arcania.ui.common.LocalNavActions
 import org.arcania.ui.common.appViewModel
 import org.arcania.ui.common.formatTotal
-import org.arcania.ui.components.AddToPlaylistDialog
 import org.arcania.ui.components.AlbumCard
 import org.arcania.ui.components.CoverArt
 import org.arcania.ui.components.LoadableContent
@@ -153,6 +147,8 @@ private fun DetailHeader(
     onSubtitleClick: (() -> Unit)? = null,
     /** Landscape: fills the left pane, the cover shrinks to fit and the pane scrolls if needed. */
     pane: DetailPane? = null,
+    /** Shown opposite the back button (e.g. the favourite toggle). */
+    topAction: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
     val nav = LocalNavActions.current
@@ -197,13 +193,18 @@ private fun DetailHeader(
                 )
             }
             if (pane == null) {
-                Row(Modifier.fillMaxWidth().padding(4.dp)) { back() }
+                Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                    back()
+                    Spacer(Modifier.weight(1f))
+                    topAction?.invoke()
+                }
                 cover()
                 Spacer(Modifier.height(20.dp))
             } else {
                 // Back button beside the cover instead of above it, to save height.
                 Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Box(Modifier.align(Alignment.TopStart).padding(start = 4.dp)) { back() }
+                    if (topAction != null) Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp)) { topAction() }
                     Box(Modifier.align(Alignment.Center)) { cover() }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -272,67 +273,61 @@ private fun DetailLayout(
     }
 }
 
+/**
+ * Instant mix · play next · play · add to queue · shuffle: always five, so Play
+ * sits in the middle. [songs] may load lazily (an artist's whole catalogue);
+ * [playSongs] is what Play starts (defaults to [songs]).
+ */
 @Composable
 private fun CollectionActions(
-    songs: List<Song>,
     source: String,
-    starred: Boolean? = null,
-    /** Playlists have their own "available offline" switch, so they hide this. */
-    showDownload: Boolean = true,
-    onToggleStar: (() -> Unit)? = null,
+    songs: suspend () -> List<Song>,
+    playSongs: suspend () -> List<Song> = songs,
 ) {
     val app = LocalContext.current.container
     val queuedMsg = stringResource(R.string.added_to_queue)
-    val downloadMsg = stringResource(R.string.download_queued)
-    var addToPlaylist by remember { mutableStateOf(false) }
-    val download = rememberGroupDownload(songs.map { it.id })
+    val nextMsg = stringResource(R.string.will_play_next)
+    fun withSongs(block: (List<Song>) -> Unit) {
+        app.appScope.launch { songs().takeIf { it.isNotEmpty() }?.let(block) }
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (starred != null && onToggleStar != null) {
-            FilledTonalIconButton(onClick = onToggleStar, modifier = Modifier.size(44.dp)) {
-                Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
-            }
-        }
-        if (showDownload) FilledTonalIconButton(
-            onClick = {
-                if (download == GroupDownload.DONE) app.downloads.remove(songs.map { it.id })
-                else { app.downloads.download(songs); app.toast(downloadMsg) }
-            },
-            modifier = Modifier.size(44.dp),
-        ) {
-            Icon(
-                when (download) {
-                    GroupDownload.DONE -> Icons.Rounded.DownloadDone
-                    GroupDownload.DOWNLOADING -> Icons.Rounded.Downloading
-                    else -> Icons.Rounded.Download
-                },
-                stringResource(if (download == GroupDownload.DONE) R.string.remove_download else R.string.download),
-                tint = if (download == GroupDownload.DONE) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
-        }
-        // Keep Play in the middle: with nothing on the left, "add to playlist" moves there.
-        val playlistLeft = !showDownload && starred == null
-        val addToPlaylistButton = @Composable {
-            FilledTonalIconButton(onClick = { addToPlaylist = true }, modifier = Modifier.size(44.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist))
-            }
-        }
-        if (playlistLeft) addToPlaylistButton()
-        // Holding Play adds everything to the queue instead.
-        HoldToQueuePlayButton(
-            onPlay = { app.player.playSongs(songs, source = source) },
-            onQueue = { app.player.addToQueue(songs); app.toast(queuedMsg) },
-        )
-        if (!playlistLeft) addToPlaylistButton()
         FilledTonalIconButton(
-            onClick = { app.player.playSongs(songs, shuffle = true, source = source) },
+            onClick = { withSongs { app.instantMix(it, source) } },
+            modifier = Modifier.size(44.dp),
+        ) { Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) }
+        FilledTonalIconButton(
+            onClick = { withSongs { app.player.playNext(it); app.toast(nextMsg) } },
+            modifier = Modifier.size(44.dp),
+        ) { Icon(org.arcania.ui.components.PlayNextIcon, stringResource(R.string.play_next)) }
+        // Holding Play does nothing for now (onQueue = null); the gesture is kept for later.
+        HoldToQueuePlayButton(
+            onPlay = { app.appScope.launch { app.player.playSongs(playSongs(), source = source) } },
+            onQueue = null,
+        )
+        FilledTonalIconButton(
+            onClick = { withSongs { app.player.addToQueue(it); app.toast(queuedMsg) } },
+            modifier = Modifier.size(44.dp),
+        ) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_queue)) }
+        FilledTonalIconButton(
+            onClick = { withSongs { app.player.playSongs(it, shuffle = true, source = source) } },
             modifier = Modifier.size(44.dp),
         ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
     }
-    if (addToPlaylist) AddToPlaylistDialog(songs) { addToPlaylist = false }
+}
+
+@Composable
+private fun FavouriteButton(starred: Boolean, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle) {
+        Icon(
+            if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            stringResource(R.string.favourite),
+            tint = if (starred) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        )
+    }
 }
 
 /**
@@ -340,7 +335,7 @@ private fun CollectionActions(
  * fills inside the button; after [holdMs] the songs are queued. Letting go early cancels.
  */
 @Composable
-private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: () -> Unit, holdMs: Int = 1500) {
+private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: (() -> Unit)?, holdMs: Int = 1500) {
     val scope = rememberCoroutineScope()
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -359,9 +354,11 @@ private fun HoldToQueuePlayButton(onPlay: () -> Unit, onQueue: () -> Unit, holdM
                 role = androidx.compose.ui.semantics.Role.Button
                 contentDescription = playLabel
                 onClick { onPlay(); true }
-                onLongClick(queueLabel) { onQueue(); true }
+                if (onQueue != null) onLongClick(queueLabel) { onQueue(); true }
             }
-            .pointerInput(Unit) {
+            .pointerInput(onQueue == null) {
+                // Without a hold action it is a plain button.
+                if (onQueue == null) { detectTapGestures(onTap = { onPlay() }); return@pointerInput }
                 detectTapGestures(onPress = {
                     var done = false
                     val job = scope.launch {
@@ -483,10 +480,9 @@ fun AlbumScreen(id: String, contentPadding: PaddingValues) {
                             pluralStringResource(R.plurals.n_songs, album.song.size, album.song.size), formatTotal(album.duration),
                         ).joinToString(" · "),
                         onSubtitleClick = album.artistId?.let { aid -> { nav.openArtist(aid) } },
+                        topAction = { FavouriteButton(starred) { app.setStarred(album.id, !starred, StarKind.ALBUM) } },
                     ) {
-                        CollectionActions(album.song, album.name, starred) {
-                            app.setStarred(album.id, !starred, StarKind.ALBUM)
-                        }
+                        CollectionActions(source = album.name, songs = { album.song })
                     }
                 },
             ) {
@@ -504,6 +500,7 @@ class ArtistViewModel(private val app: AppContainer, private val id: String) : V
     val artist = app.library.artist(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val albums = app.library.artistAlbums(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val top = app.library.artistTopSongs(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val genres = app.library.artistGenres(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _info = MutableStateFlow<ArtistInfo?>(null)
     val info: StateFlow<ArtistInfo?> = _info
 
@@ -521,6 +518,7 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
     val albumsState by vm.albums.collectAsState()
     val top by vm.top.collectAsState()
     val info by vm.info.collectAsState()
+    val genres by vm.genres.collectAsState()
     val app = LocalContext.current.container
     val nav = LocalNavActions.current
     val overrides by app.starOverrides.collectAsState()
@@ -528,7 +526,6 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
     val a = artist ?: run { org.arcania.ui.components.CenteredLoading(); return }
     val albums = albumsState.orEmpty()
     val starred = overrides[a.id] ?: (a.starred != null)
-    val queuedMsg = stringResource(R.string.added_to_queue)
     TintedByArtwork(a.coverArt) {
         DetailLayout(
             contentPadding,
@@ -541,34 +538,19 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
                     meta = pluralStringResource(R.plurals.n_albums, albums.size, albums.size),
                     round = true,
                     placeholder = Icons.Rounded.Person,
+                    topAction = { FavouriteButton(starred) { app.setStarred(a.id, !starred, StarKind.ARTIST) } },
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalIconButton(onClick = { app.setStarred(a.id, !starred, StarKind.ARTIST) }, modifier = Modifier.size(48.dp)) {
-                            Icon(if (starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, stringResource(R.string.favourite))
-                        }
-                        // Same as albums: tap plays, hold queues all the artist's songs.
-                        HoldToQueuePlayButton(
-                            onPlay = {
-                                if (top.isNotEmpty()) app.player.playSongs(top, source = a.name)
-                                else app.appScope.launch { app.player.playSongs(vm.allSongs(), source = a.name) }
-                            },
-                            onQueue = {
-                                app.appScope.launch {
-                                    app.player.addToQueue(vm.allSongs())
-                                    app.toast(queuedMsg)
-                                }
-                            },
-                        )
-                        FilledTonalIconButton(
-                            onClick = { app.appScope.launch { app.player.playSongs(vm.allSongs(), shuffle = true, source = a.name) } },
-                            modifier = Modifier.size(48.dp),
-                        ) { Icon(Icons.Rounded.Shuffle, stringResource(R.string.shuffle)) }
-                    }
+                    CollectionActions(
+                        source = a.name,
+                        songs = vm::allSongs,
+                        // Play starts with the most played songs when there are play counts.
+                        playSongs = { top.ifEmpty { vm.allSongs() } },
+                    )
                 }
             },
         ) { landscape ->
             if (top.isNotEmpty()) {
-                item { SectionHeader(stringResource(R.string.top_songs)) }
+                item { SectionHeader(stringResource(R.string.top_songs), onMore = { nav.openArtistSongs(a.id, a.name) }) }
                 itemsIndexed(top.take(5), key = { i, s -> "top_${s.id}_$i" }) { i, song ->
                     SongRow(song, onClick = { app.player.playSongs(top, i, source = a.name) })
                 }
@@ -599,6 +581,19 @@ fun ArtistScreen(id: String, contentPadding: PaddingValues) {
             if (bio != null) {
                 item { SectionHeader(stringResource(R.string.about_artist)) }
                 item { Biography(bio) }
+            }
+            if (genres.isNotEmpty()) {
+                item { SectionHeader(stringResource(R.string.genres)) }
+                item(key = "genres") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(genres, key = { it }) { g ->
+                            androidx.compose.material3.SuggestionChip(onClick = { nav.openGenre(g) }, label = { Text(g) })
+                        }
+                    }
+                }
             }
         }
     }
@@ -664,7 +659,7 @@ fun PlaylistScreen(id: String, contentPadding: PaddingValues) {
                     meta = listOf(pluralStringResource(R.plurals.n_songs, songs.size, songs.size), formatTotal(songs.sumOf { it.duration })).joinToString(" · "),
                     placeholder = Icons.AutoMirrored.Rounded.QueueMusic,
                 ) {
-                    CollectionActions(songs, playlist.name, showDownload = false)
+                    CollectionActions(source = playlist.name, songs = { songs })
                     Row(
                         Modifier
                             .padding(horizontal = 24.dp, vertical = 8.dp)
@@ -771,3 +766,58 @@ fun PlaylistsScreen(contentPadding: PaddingValues) {
 }
 
 
+// ---------------------------------------------------------------------------- song lists
+
+@Composable
+fun ArtistSongsScreen(id: String, name: String, contentPadding: PaddingValues) {
+    val app = LocalContext.current.container
+    val songs by remember(id) { app.library.artistSongsFlow(id) }.collectAsState(null)
+    SongListScreen(name, stringResource(R.string.all_songs), songs, contentPadding)
+}
+
+@Composable
+fun GenreSongsScreen(genre: String, contentPadding: PaddingValues) {
+    val app = LocalContext.current.container
+    val songs by remember(genre) { app.library.genreSongs(genre) }.collectAsState(null)
+    SongListScreen(genre, stringResource(R.string.genres), songs, contentPadding)
+}
+
+/** A titled list of songs with the usual collection buttons on top. */
+@Composable
+private fun SongListScreen(title: String, overline: String, songs: List<Song>?, contentPadding: PaddingValues) {
+    val app = LocalContext.current.container
+    val nav = LocalNavActions.current
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) }
+            Column(Modifier.weight(1f).padding(start = 4.dp, end = 16.dp)) {
+                Text(
+                    overline, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                )
+                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val list = songs ?: run { org.arcania.ui.components.CenteredLoading(); return@Column }
+        if (list.isEmpty()) {
+            org.arcania.ui.components.MessageBox(text = stringResource(R.string.empty), icon = Icons.Rounded.Album)
+            return@Column
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)) {
+            item {
+                Text(
+                    listOf(pluralStringResource(R.plurals.n_songs, list.size, list.size), formatTotal(list.sumOf { it.duration }))
+                        .joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 4.dp, bottom = 12.dp),
+                )
+            }
+            item { CollectionActions(source = title, songs = { list }) }
+            item { Spacer(Modifier.height(12.dp)) }
+            itemsIndexed(list, key = { i, s -> "${s.id}_$i" }) { i, song ->
+                SongRow(song, onClick = { app.player.playSongs(list, i, source = title) })
+            }
+        }
+    }
+}
