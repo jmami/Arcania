@@ -24,15 +24,25 @@ sealed interface Phase {
         /** Timeline rounds: where the team put the song, and whether it fits there. */
         val slot: Int? = null,
         val fits: Boolean = false,
-        /** Typed answer, when the round asks for one. */
+        /** Typed or spoken answer, when the round asks for one. */
         val typed: TypedAnswer? = null,
+        /** Buzzer games: the team that pressed first and was judged right. */
+        val buzzer: Int? = null,
     ) : Phase
     /** Standings between rounds. */
     data object RoundEnd : Phase
     data object GameOver : Phase
 }
 
-data class TypedAnswer(val team: Int, val title: String, val artist: String, val titleOk: Boolean, val artistOk: Boolean)
+data class TypedAnswer(
+    val team: Int,
+    val title: String,
+    val artist: String,
+    val titleOk: Boolean,
+    val artistOk: Boolean,
+    /** What the microphone heard, for spoken answers. */
+    val heard: String? = null,
+)
 
 data class TurnResult(val round: Int, val song: Song, val team: Int?, val awards: Map<Int, Int>)
 

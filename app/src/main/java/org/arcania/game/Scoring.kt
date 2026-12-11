@@ -122,6 +122,38 @@ object Scoring {
         return picks.sorted()
     }
 
+    // ---------------------------------------------------------------- pixelated cover
+
+    /** Cover sharpness steps, as pixels across: the last one is the cover as it is. */
+    val COVER_STEPS = listOf(5, 8, 12, 18, 28, 44, 0)
+
+    fun coverFirstStep(d: Difficulty): Int = when (d) {
+        Difficulty.EASY -> 2
+        Difficulty.NORMAL -> 1
+        Difficulty.HARD, Difficulty.EXPERT -> 0
+    }
+
+    /** How long each step lasts before the cover gets sharper. */
+    fun coverStepMs(d: Difficulty): Long = when (d) {
+        Difficulty.EASY -> 4_000
+        Difficulty.NORMAL -> 5_000
+        Difficulty.HARD -> 5_000
+        Difficulty.EXPERT -> 3_500
+    }
+
+    /** The step on screen [elapsedMs] after the start. */
+    fun coverStep(elapsedMs: Long, d: Difficulty): Int =
+        (coverFirstStep(d) + (elapsedMs / coverStepMs(d)).toInt()).coerceAtMost(COVER_STEPS.lastIndex)
+
+    /** Total time: every step, then a while with the full cover. */
+    fun coverWindowMs(d: Difficulty): Long = (COVER_STEPS.lastIndex - coverFirstStep(d) + 2) * coverStepMs(d)
+
+    fun coverMultiplier(elapsedMs: Long, d: Difficulty): Float {
+        val steps = coverStep(elapsedMs, d) - coverFirstStep(d)
+        val time = (elapsedMs.toFloat() / coverWindowMs(d)).coerceIn(0f, 1f)
+        return (1f - 0.12f * steps - 0.1f * time).coerceAtLeast(MIN_MULTIPLIER)
+    }
+
     // ---------------------------------------------------------------- timeline
 
     const val TIMELINE_POINTS = 10

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Save
@@ -92,6 +93,7 @@ val Challenge.icon: ImageVector
         Challenge.YEAR -> Icons.Rounded.Event
         Challenge.LYRICS -> Icons.Rounded.Lyrics
         Challenge.TIMELINE -> Icons.Rounded.Timeline
+        Challenge.COVER -> Icons.Rounded.Image
     }
 
 val Challenge.colors: List<Color>
@@ -101,6 +103,7 @@ val Challenge.colors: List<Color>
         Challenge.YEAR -> listOf(Color(0xFFF59E0B), Color(0xFFB45309))
         Challenge.LYRICS -> listOf(Color(0xFFF472B6), Color(0xFF9D174D))
         Challenge.TIMELINE -> listOf(Color(0xFF60A5FA), Color(0xFF1E3A8A))
+        Challenge.COVER -> listOf(Color(0xFF34D399), Color(0xFF065F46))
     }
 
 @Composable
@@ -111,6 +114,7 @@ fun Challenge.label(): String = stringResource(
         Challenge.YEAR -> R.string.quiz_year
         Challenge.LYRICS -> R.string.quiz_lyrics
         Challenge.TIMELINE -> R.string.quiz_timeline
+        Challenge.COVER -> R.string.quiz_cover
     }
 )
 
@@ -122,6 +126,7 @@ fun Challenge.rules(): String = stringResource(
         Challenge.YEAR -> R.string.quiz_year_rules
         Challenge.LYRICS -> R.string.quiz_lyrics_rules
         Challenge.TIMELINE -> R.string.quiz_timeline_rules
+        Challenge.COVER -> R.string.quiz_cover_rules
     }
 )
 
@@ -165,10 +170,14 @@ fun RoundConfig.summary(turnMode: TurnMode): String {
         Challenge.SNIPPET -> "${position.label()} · ${difficulty.label()}"
         Challenge.SLOWMO -> difficulty.label() + if (tape) " · " + stringResource(R.string.quiz_tape_short) else ""
         Challenge.YEAR -> yearMode.label()
-        Challenge.LYRICS -> difficulty.label()
+        Challenge.LYRICS, Challenge.COVER -> difficulty.label()
         Challenge.TIMELINE -> stringResource(R.string.quiz_timeline_short)
     }
-    val typed = if (challenge.namesTheSong && answer == AnswerMode.TYPED) " · " + stringResource(R.string.quiz_answer_typed_short) else ""
+    val typed = if (!challenge.namesTheSong) "" else when (answer) {
+        AnswerMode.JUDGE -> ""
+        AnswerMode.TYPED -> " · " + stringResource(R.string.quiz_answer_typed_short)
+        AnswerMode.VOICE -> " · " + stringResource(R.string.quiz_answer_voice_short)
+    }
     return "$detail$typed · $count"
 }
 
@@ -230,11 +239,28 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                         onClick = { vm.updateConfig { it.copy(turnMode = mode) } },
                         shape = SegmentedButtonDefaults.itemShape(i, TurnMode.entries.size),
                     ) {
-                        Text(stringResource(if (mode == TurnMode.TURNS) R.string.quiz_mode_turns else R.string.quiz_mode_open))
+                        Text(
+                            stringResource(
+                                when (mode) {
+                                    TurnMode.TURNS -> R.string.quiz_mode_turns
+                                    TurnMode.OPEN -> R.string.quiz_mode_open
+                                    TurnMode.BUZZER -> R.string.quiz_mode_buzzer
+                                }
+                            ),
+                            maxLines = 1,
+                        )
                     }
                 }
             }
-            Hint(stringResource(if (config.turnMode == TurnMode.TURNS) R.string.quiz_mode_turns_desc else R.string.quiz_mode_open_desc))
+            Hint(
+                stringResource(
+                    when (config.turnMode) {
+                        TurnMode.TURNS -> R.string.quiz_mode_turns_desc
+                        TurnMode.OPEN -> R.string.quiz_mode_open_desc
+                        TurnMode.BUZZER -> R.string.quiz_mode_buzzer_desc
+                    }
+                )
+            )
 
             // ---- songs
             Section(stringResource(R.string.quiz_songs_source))
@@ -293,6 +319,18 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                 color = if ((poolSize ?: need) < need) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
+            val excluded by vm.excluded.collectAsState()
+            if (excluded.isNotEmpty()) {
+                Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        pluralStringResource(R.plurals.quiz_excluded_count, excluded.size, excluded.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::clearExcluded) { Text(stringResource(R.string.quiz_excluded_reset)) }
+                }
+            }
 
             // ---- rounds
             Section(stringResource(R.string.quiz_rounds))
@@ -618,6 +656,9 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                 val detail = when (round.challenge) {
                     Challenge.SNIPPET -> stringResource(R.string.quiz_snippet_detail, Scoring.snippetMs(d) / 1000, Scoring.answerMs(d) / 1000)
                     Challenge.SLOWMO -> stringResource(R.string.quiz_slowmo_detail, "×%.2f".format(Scoring.slowmoStartSpeed(d)), Scoring.slowmoRampMs(d) / 1000)
+                    Challenge.COVER -> stringResource(
+                        R.string.quiz_cover_detail, Scoring.COVER_STEPS.lastIndex - Scoring.coverFirstStep(d), Scoring.coverStepMs(d) / 1000.0,
+                    )
                     else -> stringResource(
                         if (d == Difficulty.EASY) R.string.quiz_lyrics_detail_easy
                         else if (d == Difficulty.NORMAL) R.string.quiz_lyrics_detail_normal
@@ -637,7 +678,7 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                     }
                 }
                 Challenge.SLOWMO -> SwitchRow(stringResource(R.string.quiz_tape), stringResource(R.string.quiz_tape_desc), round.tape) { onChange(round.copy(tape = it)) }
-                Challenge.LYRICS, Challenge.TIMELINE -> Unit
+                Challenge.LYRICS, Challenge.TIMELINE, Challenge.COVER -> Unit
                 Challenge.YEAR -> {
                     EditorLabel(stringResource(R.string.quiz_year_mode))
                     YearMode.entries.forEach { m ->
@@ -671,11 +712,28 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                             selected = round.answer == m,
                             onClick = { onChange(round.copy(answer = m)) },
                             shape = SegmentedButtonDefaults.itemShape(i, AnswerMode.entries.size),
-                        ) { Text(stringResource(if (m == AnswerMode.JUDGE) R.string.quiz_answer_judge else R.string.quiz_answer_typed)) }
+                        ) {
+                            Text(
+                                stringResource(
+                                    when (m) {
+                                        AnswerMode.JUDGE -> R.string.quiz_answer_judge
+                                        AnswerMode.TYPED -> R.string.quiz_answer_typed
+                                        AnswerMode.VOICE -> R.string.quiz_answer_voice
+                                    }
+                                ),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 Text(
-                    stringResource(if (round.answer == AnswerMode.JUDGE) R.string.quiz_answer_judge_desc else R.string.quiz_answer_typed_desc),
+                    stringResource(
+                        when (round.answer) {
+                            AnswerMode.JUDGE -> R.string.quiz_answer_judge_desc
+                            AnswerMode.TYPED -> R.string.quiz_answer_typed_desc
+                            AnswerMode.VOICE -> R.string.quiz_answer_voice_desc
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )

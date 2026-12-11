@@ -330,7 +330,7 @@
     <string name="quiz_add_team">Añadir equipo</string>
     <string name="quiz_remove">Quitar</string>
     <string name="quiz_mode_turns">Por turnos</string>
-    <string name="quiz_mode_open">Todos a la vez</string>
+    <string name="quiz_mode_open">A la vez</string>
     <string name="quiz_mode_turns_desc">Cada canción es para un equipo. Si falla, otro equipo puede llevarse el rebote.</string>
     <string name="quiz_mode_open_desc">Todos los equipos escuchan a la vez: puntúa quien lo diga primero y acierte.</string>
     <string name="quiz_songs_source">Canciones</string>
@@ -461,6 +461,38 @@
     <string name="quiz_fits">¡Encaja!</string>
     <string name="quiz_does_not_fit">No va ahí</string>
     <string name="quiz_bonus">La ha adivinado: +%d</string>
+    <string name="quiz_cover">La portada</string>
+    <string name="quiz_cover_rules">Sale la portada de un disco en bloques grandes y se va aclarando poco a poco. Di el álbum y el artista: cuanto más borrosa, más puntos.</string>
+    <string name="quiz_cover_detail">%1$d pasos de %2$.1f s</string>
+    <string name="quiz_show_cover">Ver la portada</string>
+    <string name="quiz_cover_question">¿Qué disco es?</string>
+    <string name="quiz_typed_album">Álbum</string>
+    <string name="quiz_album_pts">Álbum · %d pts</string>
+    <string name="quiz_mode_buzzer">Pulsadores</string>
+    <string name="quiz_mode_buzzer_desc">Todos juegan a la vez con un botón por equipo en pantalla. Responde el primero que pulse; si falla, queda fuera para esa canción.</string>
+    <string name="quiz_buzz_hint">¡Responde el primero que pulse!</string>
+    <string name="quiz_buzz_answers">¡Responde %s!</string>
+    <string name="quiz_hold_to_peek">Juez: mantén pulsado para ver la respuesta</string>
+    <string name="quiz_correct">Acierto</string>
+    <string name="quiz_wrong">Fallo</string>
+    <string name="quiz_answer_voice">Voz</string>
+    <string name="quiz_answer_voice_short">por voz</string>
+    <string name="quiz_answer_voice_desc">Se dice el título y el artista al micrófono, por ejemplo «Bohemian Rhapsody de Queen». Usa el reconocedor sin conexión del móvil si tiene el idioma. El juez puede corregirlo.</string>
+    <string name="quiz_voice_tap">Pulsa y di título y artista</string>
+    <string name="quiz_voice_listening">Escuchando…</string>
+    <string name="quiz_voice_failed">No se ha entendido. Pulsa para repetir.</string>
+    <string name="quiz_voice_type_instead">Escribirlo</string>
+    <string name="quiz_voice_unavailable">El reconocimiento de voz no está disponible en este dispositivo.</string>
+    <string name="quiz_heard">Se ha oído: «%s»</string>
+    <string name="quiz_exclude">No volver a preguntar esta canción</string>
+    <string name="quiz_exclude_year">Año erróneo: anular y no volver a preguntarla</string>
+    <string name="quiz_excluded">Canción excluida de las próximas partidas</string>
+    <string name="quiz_excluded_voided">Canción excluida; el turno queda anulado</string>
+    <string name="quiz_excluded_reset">Restablecer</string>
+    <plurals name="quiz_excluded_count">
+        <item quantity="one">%d canción excluida</item>
+        <item quantity="other">%d canciones excluidas</item>
+    </plurals>
     <string-array name="quiz_team_names">
         <item>Zorros</item>
         <item>Pulpos</item>

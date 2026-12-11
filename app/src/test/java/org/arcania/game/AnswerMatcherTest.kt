@@ -51,3 +51,27 @@ class AnswerMatcherTest {
         assertTrue(Scoring.fitsTimeline(emptyList(), 0, 1984))
     }
 }
+
+class SpokenAnswerTest {
+    @Test fun findsTheTitleInASentence() {
+        assertTrue(AnswerMatcher.mentions("es bohemian rhapsody de queen", "Bohemian Rhapsody"))
+        assertTrue(AnswerMatcher.mentions("creo que es el alma al aire", "El alma al aire"))
+        assertTrue(AnswerMatcher.mentions("bohemian rapsodi", "Bohemian Rhapsody"))
+        assertTrue(AnswerMatcher.mentionsArtist("es bohemian rhapsody de queen", "Queen"))
+        assertTrue(AnswerMatcher.mentionsArtist("la de alejandro sanz", "Alejandro Sanz"))
+        assertFalse(AnswerMatcher.mentions("ni idea", "Bohemian Rhapsody"))
+        assertFalse(AnswerMatcher.mentionsArtist("es de madonna", "Queen"))
+    }
+}
+
+class CoverScoringTest {
+    @Test fun sharpensStepByStep() {
+        val d = Difficulty.NORMAL
+        assertTrue(Scoring.coverStep(0, d) == 1)
+        assertTrue(Scoring.coverStep(Scoring.coverStepMs(d), d) == 2)
+        assertTrue(Scoring.coverStep(Long.MAX_VALUE / 2, d) == Scoring.COVER_STEPS.lastIndex)
+        assertTrue(Scoring.coverMultiplier(0, d) > 0.99f)
+        assertTrue(Scoring.coverMultiplier(Scoring.coverStepMs(d) * 2, d) < Scoring.coverMultiplier(Scoring.coverStepMs(d), d))
+        assertTrue(Scoring.coverMultiplier(Scoring.coverWindowMs(d), d) >= Scoring.MIN_MULTIPLIER)
+    }
+}

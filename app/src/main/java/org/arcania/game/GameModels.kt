@@ -10,13 +10,13 @@ import kotlinx.serialization.Serializable
 /** The kinds of challenge a round can use. */
 @Serializable
 enum class Challenge {
-    SNIPPET, SLOWMO, YEAR, LYRICS, TIMELINE;
+    SNIPPET, SLOWMO, YEAR, LYRICS, TIMELINE, COVER;
 
-    /** Whether the answer is a title and an artist (judged or typed). */
-    val namesTheSong: Boolean get() = this == SNIPPET || this == SLOWMO || this == LYRICS
+    /** Whether the answer is a title (an album for covers) and an artist, judged, typed or spoken. */
+    val namesTheSong: Boolean get() = this == SNIPPET || this == SLOWMO || this == LYRICS || this == COVER
 
     /** Whether the round uses difficulty levels. */
-    val hasDifficulty: Boolean get() = this == SNIPPET || this == SLOWMO || this == LYRICS
+    val hasDifficulty: Boolean get() = namesTheSong
 }
 
 /** Where a snippet is taken from. */
@@ -33,13 +33,15 @@ enum class YearMode { CHOICES, DECADE_HINT, FREE }
 /**
  * TURNS: each song goes to one team, in rotation.
  * OPEN: every team listens at once and whoever gets it first scores.
+ * BUZZER: like OPEN, with a button per team on screen; whoever presses first answers,
+ * and a team that misses is out for that song.
  */
 @Serializable
-enum class TurnMode { TURNS, OPEN }
+enum class TurnMode { TURNS, OPEN, BUZZER }
 
 /** How title and artist answers are checked: by a person, or typed and compared. */
 @Serializable
-enum class AnswerMode { JUDGE, TYPED }
+enum class AnswerMode { JUDGE, TYPED, VOICE }
 
 @Serializable
 data class Team(val name: String, val emoji: String, val color: Long)
@@ -114,6 +116,7 @@ object Presets {
     val CLASSIC = listOf(
         RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.NORMAL, position = SnippetPosition.START),
         RoundConfig(Challenge.YEAR, songs = 2, yearMode = YearMode.DECADE_HINT),
+        RoundConfig(Challenge.COVER, songs = 1, difficulty = Difficulty.NORMAL),
         RoundConfig(Challenge.SLOWMO, songs = 2, difficulty = Difficulty.NORMAL),
         RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.HARD, position = SnippetPosition.RANDOM),
     )

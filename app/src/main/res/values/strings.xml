@@ -330,8 +330,8 @@
     <string name="quiz_teams">Teams</string>
     <string name="quiz_add_team">Add team</string>
     <string name="quiz_remove">Remove</string>
-    <string name="quiz_mode_turns">Taking turns</string>
-    <string name="quiz_mode_open">Everyone at once</string>
+    <string name="quiz_mode_turns">Turns</string>
+    <string name="quiz_mode_open">All at once</string>
     <string name="quiz_mode_turns_desc">Each song goes to one team. If they miss, another team can take the rebound.</string>
     <string name="quiz_mode_open_desc">Every team listens at once: whoever calls it first and gets it right scores.</string>
     <string name="quiz_songs_source">Songs</string>
@@ -462,6 +462,38 @@
     <string name="quiz_fits">It fits!</string>
     <string name="quiz_does_not_fit">It doesn\'t go there</string>
     <string name="quiz_bonus">Named it: +%d</string>
+    <string name="quiz_cover">The cover</string>
+    <string name="quiz_cover_rules">An album cover appears in big blocks and gets sharper bit by bit. Name the album and the artist: the blurrier, the more points.</string>
+    <string name="quiz_cover_detail">%1$d steps, %2$.1f s each</string>
+    <string name="quiz_show_cover">Show the cover</string>
+    <string name="quiz_cover_question">Which album is it?</string>
+    <string name="quiz_typed_album">Album</string>
+    <string name="quiz_album_pts">Album · %d pts</string>
+    <string name="quiz_mode_buzzer">Buzzers</string>
+    <string name="quiz_mode_buzzer_desc">Everyone plays at once with a button per team on screen. The first to press answers; a team that misses is out for that song.</string>
+    <string name="quiz_buzz_hint">First to press answers!</string>
+    <string name="quiz_buzz_answers">%s answers!</string>
+    <string name="quiz_hold_to_peek">Judge: hold here to see the answer</string>
+    <string name="quiz_correct">Right</string>
+    <string name="quiz_wrong">Wrong</string>
+    <string name="quiz_answer_voice">Voice</string>
+    <string name="quiz_answer_voice_short">by voice</string>
+    <string name="quiz_answer_voice_desc">Say the title and the artist into the microphone, e.g. “Bohemian Rhapsody by Queen”. It uses the phone’s offline recogniser when it has the language. The judge can still correct it.</string>
+    <string name="quiz_voice_tap">Tap and say title and artist</string>
+    <string name="quiz_voice_listening">Listening…</string>
+    <string name="quiz_voice_failed">Didn’t catch that. Tap to try again.</string>
+    <string name="quiz_voice_type_instead">Type it instead</string>
+    <string name="quiz_voice_unavailable">Voice recognition is not available on this device.</string>
+    <string name="quiz_heard">Heard: “%s”</string>
+    <string name="quiz_exclude">Never ask this song again</string>
+    <string name="quiz_exclude_year">Wrong year: void and never ask again</string>
+    <string name="quiz_excluded">Song left out of future games</string>
+    <string name="quiz_excluded_voided">Song left out; the turn is void</string>
+    <string name="quiz_excluded_reset">Reset</string>
+    <plurals name="quiz_excluded_count">
+        <item quantity="one">%d song left out</item>
+        <item quantity="other">%d songs left out</item>
+    </plurals>
     <string-array name="quiz_team_names">
         <item>Foxes</item>
         <item>Octopuses</item>

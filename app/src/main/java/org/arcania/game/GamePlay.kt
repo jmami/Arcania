@@ -46,6 +46,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.asImageBitmap
+import coil3.request.allowHardware
+import coil3.toBitmap
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -270,6 +278,21 @@ private fun TeamHeadline(state: GameState) {
     }
 }
 
+private fun startIcon(c: Challenge) = when (c) {
+    Challenge.LYRICS -> Icons.Rounded.Lyrics
+    Challenge.COVER -> Icons.Rounded.Image
+    else -> Icons.Rounded.PlayArrow
+}
+
+@Composable
+private fun startLabel(c: Challenge) = stringResource(
+    when (c) {
+        Challenge.LYRICS -> R.string.quiz_show_lyrics
+        Challenge.COVER -> R.string.quiz_show_cover
+        else -> R.string.quiz_listen
+    }
+)
+
 @Composable
 private fun ReadyCard(state: GameState, onPlay: () -> Unit, onReplace: () -> Unit) {
     CardColumn {
@@ -283,16 +306,11 @@ private fun ReadyCard(state: GameState, onPlay: () -> Unit, onReplace: () -> Uni
                 .then(Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            val lyrics = state.roundConfig.challenge == Challenge.LYRICS
-            val label = stringResource(if (lyrics) R.string.quiz_show_lyrics else R.string.quiz_listen)
             IconButton(onClick = onPlay, modifier = Modifier.fillMaxSize()) {
-                Icon(if (lyrics) Icons.Rounded.Lyrics else Icons.Rounded.PlayArrow, label, tint = Color.White, modifier = Modifier.size(80.dp))
+                Icon(startIcon(state.roundConfig.challenge), startLabel(state.roundConfig.challenge), tint = Color.White, modifier = Modifier.size(80.dp))
             }
         }
-        Text(
-            stringResource(if (state.roundConfig.challenge == Challenge.LYRICS) R.string.quiz_show_lyrics else R.string.quiz_listen),
-            style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp),
-        )
+        Text(startLabel(state.roundConfig.challenge), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(24.dp))
         TextButton(onClick = onReplace) {
             Icon(Icons.Rounded.SkipNext, null, Modifier.padding(end = 6.dp))
@@ -308,6 +326,7 @@ private fun QuestionCard(vm: GameViewModel, state: GameState) {
         Challenge.YEAR -> { YearQuestion(vm, state, q); return }
         Challenge.TIMELINE -> { TimelineQuestion(vm, state, q); return }
         Challenge.LYRICS -> { LyricsQuestion(vm, state, q); return }
+        Challenge.COVER -> { CoverQuestion(vm, state, q); return }
         Challenge.SNIPPET, Challenge.SLOWMO -> Unit
     }
     val r = state.roundConfig
@@ -345,54 +364,228 @@ private fun QuestionCard(vm: GameViewModel, state: GameState) {
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(24.dp))
-        if (q.called) {
-            CalledAnswer(vm, state)
-        } else {
-            Button(
-                onClick = vm::callAnswer,
-                enabled = !q.loading,
-                colors = ButtonDefaults.buttonColors(containerColor = r.challenge.colors[0], contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(72.dp),
-            ) { Text(stringResource(R.string.quiz_i_know), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (r.challenge == Challenge.SNIPPET) {
-                    FilledTonalButton(onClick = vm::playMore, enabled = !q.loading && !q.snippetPlaying) {
-                        Icon(Icons.Rounded.Replay, null, Modifier.padding(end = 6.dp))
-                        Text(stringResource(R.string.quiz_play_more))
-                    }
+        AnswerArea(vm, state, q, enabled = !q.loading) {
+            if (r.challenge == Challenge.SNIPPET) {
+                FilledTonalButton(onClick = vm::playMore, enabled = !q.loading && !q.snippetPlaying) {
+                    Icon(Icons.Rounded.Replay, null, Modifier.padding(end = 6.dp))
+                    Text(stringResource(R.string.quiz_play_more))
                 }
-                OutlinedButton(onClick = vm::showAnswer, enabled = !q.loading) { Text(stringResource(R.string.quiz_give_up)) }
             }
         }
     }
 }
 
-/** After "I know it!": say it to the judge, or type it. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The bottom of a title-and-artist question: "I know it!" (or a button per team in buzzer
+ * games), extra actions and "give up"; once called, the way the answer is given.
+ */
 @Composable
-private fun CalledAnswer(vm: GameViewModel, state: GameState) {
-    if (state.roundConfig.answer == AnswerMode.JUDGE) {
-        Text(stringResource(R.string.quiz_say_it), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = vm::showAnswer, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-            Text(stringResource(R.string.quiz_show_answer), style = MaterialTheme.typography.titleMedium)
+private fun AnswerArea(
+    vm: GameViewModel,
+    state: GameState,
+    q: QuestionUi,
+    enabled: Boolean = true,
+    extra: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+) {
+    val accent = state.roundConfig.challenge.colors[0]
+    if (q.called) {
+        val buzzed = q.buzzed
+        if (buzzed != null && state.roundConfig.answer == AnswerMode.JUDGE) BuzzedJudge(vm, state, q)
+        else {
+            if (buzzed != null) BuzzedHeadline(state, buzzed)
+            CalledAnswer(vm, state, buzzed ?: state.team)
         }
         return
     }
-    var team by remember { mutableStateOf(state.team) }
-    var title by remember { mutableStateOf("") }
-    var artist by remember { mutableStateOf("") }
-    if (state.team == null) {
-        // Everyone plays: who called it?
-        Text(stringResource(R.string.quiz_who_answers), style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-            state.config.teams.forEachIndexed { i, t -> TeamChip(t, team == i) { team = i } }
+    if (state.config.turnMode == TurnMode.BUZZER) {
+        Buzzers(state, q, enabled, vm::buzz)
+    } else {
+        Button(
+            onClick = vm::callAnswer,
+            enabled = enabled,
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(72.dp),
+        ) { Text(stringResource(R.string.quiz_i_know), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        extra()
+        OutlinedButton(onClick = vm::showAnswer, enabled = enabled) { Text(stringResource(R.string.quiz_give_up)) }
+    }
+}
+
+/** A big button per team; the first to press answers. Teams that missed are greyed out. */
+@Composable
+private fun Buzzers(state: GameState, q: QuestionUi, enabled: Boolean, onBuzz: (Int) -> Unit) {
+    Text(stringResource(R.string.quiz_buzz_hint), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
+    state.config.teams.indices.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 5.dp)) {
+            row.forEach { i ->
+                val team = state.config.teams[i]
+                val out = i in q.lockedOut
+                Surface(
+                    onClick = { onBuzz(i) },
+                    enabled = enabled && !out,
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(team.color).copy(alpha = if (out) 0.15f else 0.9f),
+                    contentColor = if (out) MaterialTheme.colorScheme.onSurfaceVariant else Color.Black,
+                    modifier = Modifier.weight(1f).height(96.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(if (out) "✗" else team.emoji, fontSize = 30.sp)
+                        Text(team.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+private fun BuzzedHeadline(state: GameState, buzzed: Int) {
+    val team = state.config.teams[buzzed]
+    Text(
+        stringResource(R.string.quiz_buzz_answers, "${team.emoji} ${team.name}"),
+        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(team.color), textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Buzzer games: the team that pressed answers out loud; the judge peeks and decides. */
+@Composable
+private fun BuzzedJudge(vm: GameViewModel, state: GameState, q: QuestionUi) {
+    BuzzedHeadline(state, q.buzzed ?: return)
+    // Hold to see the answer without showing it to everyone.
+    var peek by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = { peek = true; tryAwaitRelease(); peek = false })
+            },
+    ) {
+        Text(
+            if (peek) "${answerTitle(state)} — ${state.song.artist.orEmpty()}" else stringResource(R.string.quiz_hold_to_peek),
+            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(18.dp).fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(
+            onClick = { vm.buzzerVerdict(true) },
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34D399), contentColor = Color.Black),
+            modifier = Modifier.weight(1f).height(56.dp),
+        ) { Text(stringResource(R.string.quiz_correct), style = MaterialTheme.typography.titleMedium) }
+        OutlinedButton(onClick = { vm.buzzerVerdict(false) }, modifier = Modifier.weight(1f).height(56.dp)) {
+            Text(stringResource(R.string.quiz_wrong), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** What counts as the title: the album for covers. */
+private fun answerTitle(state: GameState): String =
+    if (state.roundConfig.challenge == Challenge.COVER) state.song.album.orEmpty() else state.song.title
+
+@Composable
+private fun titleLabel(state: GameState) =
+    stringResource(if (state.roundConfig.challenge == Challenge.COVER) R.string.quiz_typed_album else R.string.quiz_typed_title)
+
+/** After "I know it!": say it to the judge, or type it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalledAnswer(vm: GameViewModel, state: GameState, fixedTeam: Int?) {
+    when (state.roundConfig.answer) {
+        AnswerMode.JUDGE -> {
+            Text(stringResource(R.string.quiz_say_it), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = vm::showAnswer, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text(stringResource(R.string.quiz_show_answer), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        AnswerMode.TYPED -> TypedForm(vm, state, fixedTeam)
+        AnswerMode.VOICE -> VoiceAnswer(vm, state, fixedTeam)
+    }
+}
+
+/** Everyone plays: who called it? */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhoAnswers(state: GameState, team: Int?, onPick: (Int) -> Unit) {
+    Text(stringResource(R.string.quiz_who_answers), style = MaterialTheme.typography.titleMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        state.config.teams.forEachIndexed { i, t -> TeamChip(t, team == i) { onPick(i) } }
+    }
+}
+
+/** Spoken answer: tap the microphone and say the title and the artist. */
+@Composable
+private fun VoiceAnswer(vm: GameViewModel, state: GameState, fixedTeam: Int?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val listener = remember { VoiceListener(context) }
+    DisposableEffect(listener) { onDispose { listener.stop() } }
+    var team by remember { mutableStateOf(fixedTeam) }
+    var status by remember { mutableStateOf<VoiceListener.Event?>(null) }
+    var typing by remember { mutableStateOf(!listener.available) }
+    if (typing) {
+        if (!listener.available) {
+            Text(stringResource(R.string.quiz_voice_unavailable), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 12.dp))
+        }
+        TypedForm(vm, state, fixedTeam)
+        return
+    }
+    fun listen() {
+        listener.listen { e ->
+            status = e
+            if (e is VoiceListener.Event.Done) team?.let { vm.submitSpoken(it, e.hypotheses) }
+        }
+    }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) listen() else typing = true }
+    if (fixedTeam == null) WhoAnswers(state, team) { team = it }
+    val listening = status is VoiceListener.Event.Listening || status is VoiceListener.Event.Partial
+    val pulse = rememberInfiniteTransition(label = "mic")
+    val scale by pulse.animateFloat(1f, 1.12f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "micScale")
+    FilledTonalIconButton(
+        onClick = {
+            if (listening) return@FilledTonalIconButton
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) listen() else permission.launch(android.Manifest.permission.RECORD_AUDIO)
+        },
+        enabled = team != null,
+        modifier = Modifier.size(112.dp).scale(if (listening) scale else 1f),
+    ) { Icon(Icons.Rounded.Mic, stringResource(R.string.quiz_voice_tap), modifier = Modifier.size(56.dp)) }
+    Text(
+        when (val e = status) {
+            null -> stringResource(R.string.quiz_voice_tap)
+            VoiceListener.Event.Listening -> stringResource(R.string.quiz_voice_listening)
+            is VoiceListener.Event.Partial -> "«${e.text}»"
+            is VoiceListener.Event.Done -> "«${e.hypotheses.first()}»"
+            is VoiceListener.Event.Failed -> stringResource(R.string.quiz_voice_failed)
+        },
+        style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+        modifier = Modifier.padding(vertical = 12.dp),
+    )
+    Row {
+        TextButton(onClick = { listener.stop(); typing = true }) { Text(stringResource(R.string.quiz_voice_type_instead)) }
+        TextButton(onClick = { listener.stop(); vm.showAnswer() }) { Text(stringResource(R.string.quiz_show_answer)) }
+    }
+}
+
+@Composable
+private fun TypedForm(vm: GameViewModel, state: GameState, fixedTeam: Int?) {
+    var team by remember { mutableStateOf(fixedTeam) }
+    var title by remember { mutableStateOf("") }
+    var artist by remember { mutableStateOf("") }
+    if (fixedTeam == null) WhoAnswers(state, team) { team = it }
     androidx.compose.material3.OutlinedTextField(
         value = title, onValueChange = { title = it }, singleLine = true,
-        label = { Text(stringResource(R.string.quiz_typed_title)) },
+        label = { Text(titleLabel(state)) },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
             imeAction = androidx.compose.ui.text.input.ImeAction.Next,
@@ -461,23 +654,67 @@ private fun LyricsQuestion(vm: GameViewModel, state: GameState, q: QuestionUi) {
             style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(20.dp))
-        if (q.called) {
-            CalledAnswer(vm, state)
-        } else {
-            Button(
-                onClick = vm::callAnswer,
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().height(72.dp),
-            ) { Text(stringResource(R.string.quiz_i_know), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = vm::moreLines, enabled = q.shownLines < q.lyrics.size) {
-                    Text(stringResource(R.string.quiz_more_lines))
-                }
-                OutlinedButton(onClick = vm::showAnswer) { Text(stringResource(R.string.quiz_give_up)) }
+        AnswerArea(vm, state, q) {
+            FilledTonalButton(onClick = vm::moreLines, enabled = q.shownLines < q.lyrics.size) {
+                Text(stringResource(R.string.quiz_more_lines))
             }
         }
     }
+}
+
+@Composable
+private fun CoverQuestion(vm: GameViewModel, state: GameState, q: QuestionUi) {
+    val potential = Scoring.points(Scoring.TITLE_POINTS, q.multiplier) + Scoring.points(Scoring.ARTIST_POINTS, q.multiplier)
+    CardColumn {
+        PixelatedCover(state.song.coverArt, q.coverStep, Modifier.size(260.dp).clip(RoundedCornerShape(20.dp)))
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { 1f - (q.elapsedMs.toFloat() / q.windowMs).coerceIn(0f, 1f) },
+            color = state.roundConfig.challenge.colors[0],
+            modifier = Modifier.width(260.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.quiz_cover_question), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.quiz_worth, potential),
+            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(16.dp))
+        AnswerArea(vm, state, q)
+    }
+}
+
+/** The cover shrunk to a few pixels across and blown up again: blocky until the last step. */
+@Composable
+private fun PixelatedCover(coverArt: String?, step: Int, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val url = org.arcania.ui.components.coverUrl(coverArt, 300)
+    val bitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, url) {
+        value = url?.let { loadBitmap(context, it) }
+    }
+    val pixels = Scoring.COVER_STEPS[step.coerceIn(0, Scoring.COVER_STEPS.lastIndex)]
+    val shown = remember(bitmap, pixels) {
+        bitmap?.let { b -> if (pixels == 0) b else android.graphics.Bitmap.createScaledBitmap(b, pixels, pixels, true) }?.asImageBitmap()
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        if (shown == null) CircularProgressIndicator()
+        else androidx.compose.foundation.Image(
+            shown, null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            filterQuality = if (pixels == 0) androidx.compose.ui.graphics.FilterQuality.Medium else androidx.compose.ui.graphics.FilterQuality.None,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private suspend fun loadBitmap(context: android.content.Context, url: String): android.graphics.Bitmap? {
+    val request = coil3.request.ImageRequest.Builder(context)
+        .data(url)
+        .size(300)
+        .allowHardware(false)
+        .build()
+    val result = coil3.SingletonImageLoader.get(context).execute(request)
+    return (result as? coil3.request.SuccessResult)?.image?.toBitmap()
 }
 
 /** A card of a timeline: the year, big, and the song. */
@@ -673,14 +910,15 @@ private fun FreeYearPicker(onPick: (Int) -> Unit) {
 @Composable
 private fun SongReveal(state: GameState) {
     val song = state.song
+    val cover = state.roundConfig.challenge == Challenge.COVER
     CoverArt(song.coverArt, Modifier.size(200.dp), shape = RoundedCornerShape(20.dp))
     Text(
-        song.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+        if (cover) song.album.orEmpty() else song.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp),
     )
     Text(song.artist.orEmpty(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     Text(
-        listOfNotNull(song.album, song.year?.toString()).joinToString(" · "),
+        listOfNotNull(if (cover) song.title else song.album, song.year?.toString()).joinToString(" · "),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
     )
 }
@@ -722,14 +960,17 @@ private fun RevealCard(vm: GameViewModel, state: GameState, phase: Phase.Reveal)
             // Who got each part: by default the team whose turn it is; any team can take
             // it (a rebound) and nobody is also an option.
             val typed = phase.typed
-            var titleTeam by remember { mutableStateOf(typed?.team?.takeIf { typed.titleOk }) }
-            var artistTeam by remember { mutableStateOf(typed?.team?.takeIf { typed.artistOk }) }
+            var titleTeam by remember { mutableStateOf(typed?.team?.takeIf { typed.titleOk } ?: phase.buzzer) }
+            var artistTeam by remember { mutableStateOf(typed?.team?.takeIf { typed.artistOk } ?: phase.buzzer) }
             if (typed != null) TypedResult(state, typed)
             Text(
                 stringResource(R.string.quiz_who_got_it),
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
             )
-            AwardRow(stringResource(R.string.quiz_title_pts, title), state, titleTeam) { titleTeam = it }
+            AwardRow(
+                stringResource(if (state.roundConfig.challenge == Challenge.COVER) R.string.quiz_album_pts else R.string.quiz_title_pts, title),
+                state, titleTeam,
+            ) { titleTeam = it }
             AwardRow(stringResource(R.string.quiz_artist_pts, artist), state, artistTeam) { artistTeam = it }
             Spacer(Modifier.height(16.dp))
             NextRow(playing, onToggle = { playing = !playing; vm.togglePlayback() }) {
@@ -738,6 +979,12 @@ private fun RevealCard(vm: GameViewModel, state: GameState, phase: Phase.Reveal)
                 artistTeam?.let { awards.merge(it, artist, Int::plus) }
                 vm.award(awards)
             }
+        }
+        // A song with a wrong year, or one that should not come up again.
+        val datedRound = state.roundConfig.challenge == Challenge.YEAR || state.roundConfig.challenge == Challenge.TIMELINE
+        TextButton(onClick = vm::excludeSong, modifier = Modifier.padding(top = 8.dp)) {
+            Icon(Icons.Rounded.Block, null, Modifier.padding(end = 6.dp).size(18.dp))
+            Text(stringResource(if (datedRound) R.string.quiz_exclude_year else R.string.quiz_exclude))
         }
     }
 }
@@ -753,11 +1000,17 @@ private fun TypedResult(state: GameState, typed: TypedAnswer) {
                 Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (ok) "✓" else "✗", color = if (ok) Color(0xFF34D399) else Color(0xFFF87171), fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
                     Text("$label: ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (typed.heard == null) Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            line(stringResource(R.string.quiz_typed_title), typed.title, typed.titleOk)
-            line(stringResource(R.string.quiz_typed_artist), typed.artist, typed.artistOk)
+            if (typed.heard != null) {
+                Text(stringResource(R.string.quiz_heard, typed.heard), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+                line(titleLabel(state), "", typed.titleOk)
+                line(stringResource(R.string.quiz_typed_artist), "", typed.artistOk)
+            } else {
+                line(titleLabel(state), typed.title, typed.titleOk)
+                line(stringResource(R.string.quiz_typed_artist), typed.artist, typed.artistOk)
+            }
         }
     }
 }

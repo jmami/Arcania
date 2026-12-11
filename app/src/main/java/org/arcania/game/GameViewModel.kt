@@ -51,6 +51,11 @@ data class QuestionUi(
     val shownLines: Int = 0,
     /** Timeline rounds: the slot picked so far. */
     val slot: Int? = null,
+    /** Cover rounds: the sharpness step on screen (see [Scoring.COVER_STEPS]). */
+    val coverStep: Int = 0,
+    /** Buzzer games: the team that pressed first, and the teams out for this song. */
+    val buzzed: Int? = null,
+    val lockedOut: Set<Int> = emptySet(),
 )
 
 class GameViewModel(private val app: AppContainer) : ViewModel() {
@@ -124,6 +129,32 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         if (to !in c.rounds.indices) c else c.copy(rounds = c.rounds.toMutableList().also { it.add(to, it.removeAt(from)) })
     }
 
+    // ---------------------------------------------------------------- excluded songs
+
+    /** Songs never to use again (wrong year, a giveaway…). */
+    private val _excluded = MutableStateFlow(prefs.getStringSet("excluded", emptySet()).orEmpty())
+    val excluded: StateFlow<Set<String>> = _excluded
+
+    private fun saveExcluded(ids: Set<String>) {
+        _excluded.value = ids
+        prefs.edit().putStringSet("excluded", ids).apply()
+    }
+
+    fun clearExcluded() = saveExcluded(emptySet())
+
+    /**
+     * Leaves the current song out of every game from now on. In year and timeline rounds
+     * its year is what is wrong, so the turn is called off with no points.
+     */
+    fun excludeSong() {
+        val s = _game.value ?: return
+        saveExcluded(_excluded.value + s.song.id)
+        if (s.roundConfig.challenge == Challenge.YEAR || s.roundConfig.challenge == Challenge.TIMELINE) {
+            app.toast(app.context.getString(R.string.quiz_excluded_voided))
+            award(emptyMap())
+        } else app.toast(app.context.getString(R.string.quiz_excluded))
+    }
+
     // ---------------------------------------------------------------- templates
 
     private val _templates = MutableStateFlow(loadTemplates())
@@ -187,7 +218,8 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val f = c.filter
-                val recent = prefs.getStringSet("recent", emptySet()).orEmpty()
+                val excluded = _excluded.value
+                val recent = prefs.getStringSet("recent", emptySet()).orEmpty() + excluded
                 suspend fun query(exclude: Collection<String>, limit: Int) = app.db.songs().quizPool(
                     f.folders.isEmpty(), f.folders, f.decades.isEmpty(), f.decades,
                     f.genres.isEmpty(), f.genres, f.starredOnly, f.knownFirst, exclude, limit,
@@ -198,7 +230,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 var withLyrics = emptyList<Song>()
                 if (lyricNeed > 0) {
                     var candidates = query(recent, LYRICS_CANDIDATES)
-                    if (candidates.size < LYRICS_CANDIDATES) candidates = (candidates + query(emptyList(), LYRICS_CANDIDATES)).distinctBy { it.id }
+                    if (candidates.size < LYRICS_CANDIDATES) candidates = (candidates + query(excluded, LYRICS_CANDIDATES)).distinctBy { it.id }
                     withLyrics = findWithLyrics(spreadArtists(candidates), lyricNeed + SPARES)
                     if (withLyrics.size < lyricNeed) {
                         app.toast(app.context.getString(R.string.quiz_not_enough_lyrics, lyricNeed, withLyrics.size))
@@ -210,7 +242,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 val need = c.totalSongs - lyricNeed
                 // Songs from recent games only if there are not enough others.
                 var candidates = query(recent + lyricIds, (need + SPARES) * 3)
-                if (candidates.size < need) candidates = query(lyricIds, (need + SPARES) * 3)
+                if (candidates.size < need) candidates = query(lyricIds + excluded, (need + SPARES) * 3)
                 val picked = spreadArtists(candidates).take(need + SPARES)
                 val pool = picked.take(need).shuffled() + picked.drop(need)
                 if (pool.size < need) {
@@ -222,10 +254,24 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 var general = pool
                 var lyricPile = withLyrics.take(lyricNeed).shuffled()
                 val starters = if (c.hasTimeline) general.take(c.teams.size).also { general = general.drop(it.size) } else emptyList()
+                val coverAlbums = HashSet<String>()
                 val rounds = c.rounds.map { r ->
                     val n = c.songsIn(r)
-                    if (r.challenge == Challenge.LYRICS) lyricPile.take(n).also { lyricPile = lyricPile.drop(n) }
-                    else general.take(n).also { general = general.drop(n) }
+                    when (r.challenge) {
+                        Challenge.LYRICS -> lyricPile.take(n).also { lyricPile = lyricPile.drop(n) }
+                        // Covers: songs with artwork, one per album.
+                        Challenge.COVER -> {
+                            val picks = general.filter { it.coverArt != null && coverAlbums.add(it.albumId ?: it.id) }.take(n)
+                            val chosen = picks.map { it.id }.toSet()
+                            general = general.filter { it.id !in chosen }
+                            picks
+                        }
+                        else -> general.take(n).also { general = general.drop(n) }
+                    }
+                }
+                if (rounds.any { it.isEmpty() }) {
+                    app.toast(app.context.getString(R.string.quiz_not_enough, need, pool.size))
+                    return@launch
                 }
                 lyricSpares = withLyrics.drop(lyricNeed)
                 rememberUsed(rounds.flatten() + starters)
@@ -300,7 +346,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         var question = QuestionUi()
         startPos = when (r.challenge) {
             Challenge.SNIPPET -> Scoring.snippetStartMs(r.position, duration, Scoring.snippetMs(r.difficulty), Random.nextFloat())
-            Challenge.SLOWMO, Challenge.YEAR, Challenge.TIMELINE -> (duration * 0.35).toLong()
+            Challenge.SLOWMO, Challenge.YEAR, Challenge.TIMELINE, Challenge.COVER -> (duration * 0.35).toLong()
             Challenge.LYRICS -> {
                 val clue = lyricsCache[s.song.id]?.let { LyricsQuiz.pick(it, s.song.title, r.difficulty) }
                 // Not expected (lyrics are checked when the game starts), but never loop.
@@ -329,7 +375,8 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 Challenge.YEAR -> runYear(s)
                 Challenge.TIMELINE -> if (startMusic()) _question.update { it.copy(loading = false) }
                 // The verses are already on screen; the music waits for the reveal.
-                Challenge.LYRICS -> Unit
+                Challenge.LYRICS -> startClock()
+                Challenge.COVER -> { startClock(); _question.value = QuestionUi(loading = false); coverLoop(r) }
             }
         }
     }
@@ -345,16 +392,29 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         return ok
     }
 
+    // The question's clock; it stops while a team that buzzed is answering.
+    private var clockStart = 0L
+    private var pausedAt = 0L
+    private var pausedTotal = 0L
+
+    private fun startClock() { clockStart = System.currentTimeMillis(); pausedTotal = 0 }
+    private fun elapsed() = System.currentTimeMillis() - clockStart - pausedTotal
+
     private suspend fun runSnippet(r: RoundConfig) {
         val length = Scoring.snippetMs(r.difficulty)
         val answer = Scoring.answerMs(r.difficulty)
         if (!startMusic()) return
-        val t0 = System.currentTimeMillis()
+        startClock()
         _question.value = QuestionUi(loading = false, snippetPlaying = true, windowMs = length + answer)
+        snippetLoop(r)
+    }
+
+    private suspend fun snippetLoop(r: RoundConfig) {
+        val length = Scoring.snippetMs(r.difficulty)
         while (true) {
             val q = _question.value
             if (q.called) return
-            val elapsed = System.currentTimeMillis() - t0
+            val elapsed = elapsed()
             // How long the music plays: the snippet, longer with each "play more".
             val playFor = length * (q.extensions + 1)
             val playing = q.snippetPlaying && player.position - startPos < playFor
@@ -383,19 +443,40 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     private suspend fun runSlowmo(r: RoundConfig) {
-        val total = Scoring.slowmoRampMs(r.difficulty) + Scoring.SLOWMO_TAIL_MS
         player.setSpeed(Scoring.slowmoStartSpeed(r.difficulty), r.tape)
         if (!startMusic()) return
-        val t0 = System.currentTimeMillis()
+        startClock()
+        slowmoLoop(r)
+    }
+
+    private suspend fun slowmoLoop(r: RoundConfig) {
+        val total = Scoring.slowmoRampMs(r.difficulty) + Scoring.SLOWMO_TAIL_MS
         while (true) {
             val q = _question.value
             if (q.called) return
-            val elapsed = System.currentTimeMillis() - t0
+            val elapsed = elapsed()
             val speed = Scoring.slowmoSpeed(elapsed, r.difficulty)
             player.setSpeed(speed, r.tape)
             _question.value = q.copy(
                 loading = false, elapsedMs = elapsed, windowMs = total, speed = speed,
                 multiplier = Scoring.slowmoMultiplier(elapsed, r.difficulty),
+            )
+            if (elapsed >= total) { reveal(Scoring.MIN_MULTIPLIER); return }
+            delay(TICK)
+        }
+    }
+
+    /** Cover: sharper step by step; no music until the reveal. */
+    private suspend fun coverLoop(r: RoundConfig) {
+        val total = Scoring.coverWindowMs(r.difficulty)
+        while (true) {
+            val q = _question.value
+            if (q.called) return
+            val elapsed = elapsed()
+            _question.value = q.copy(
+                elapsedMs = elapsed, windowMs = total,
+                coverStep = Scoring.coverStep(elapsed, r.difficulty),
+                multiplier = Scoring.coverMultiplier(elapsed, r.difficulty),
             )
             if (elapsed >= total) { reveal(Scoring.MIN_MULTIPLIER); return }
             delay(TICK)
@@ -428,13 +509,80 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         val song = s.song
         val typed = TypedAnswer(
             team, title.trim(), artist.trim(),
-            titleOk = AnswerMatcher.matches(title, song.title),
+            titleOk = AnswerMatcher.matches(title, answerTitle(s)),
             artistOk = AnswerMatcher.matchesArtist(artist, song.artist, song.artists?.map { it.name }.orEmpty()),
         )
+        revealAnswer(typed)
+    }
+
+    /**
+     * Spoken answer from [team]: every transcription the recogniser offers is checked for the
+     * title and the artist anywhere in it ("bohemian rhapsody de queen").
+     */
+    fun submitSpoken(team: Int, heard: List<String>) {
+        val s = _game.value ?: return
+        val song = s.song
+        val others = song.artists?.map { it.name }.orEmpty()
+        val titleOk = heard.any { AnswerMatcher.mentions(it, answerTitle(s)) }
+        val artistOk = heard.any { AnswerMatcher.mentionsArtist(it, song.artist, others) }
+        val best = heard.firstOrNull { AnswerMatcher.mentions(it, answerTitle(s)) || AnswerMatcher.mentionsArtist(it, song.artist, others) }
+            ?: heard.firstOrNull().orEmpty()
+        revealAnswer(TypedAnswer(team, best, best, titleOk, artistOk, heard = best))
+    }
+
+    private fun revealAnswer(typed: TypedAnswer) {
         questionJob?.cancel()
         step { if (it.phase == Phase.Question) GameEngine.reveal(it, Phase.Reveal(_question.value.multiplier, typed = typed)) else null }
         player.setSpeed(1f, false)
         player.play()
+    }
+
+    /** What the "title" answer is: the album for covers, the song's title otherwise. */
+    private fun answerTitle(s: GameState): String =
+        if (s.roundConfig.challenge == Challenge.COVER) s.song.album.orEmpty() else s.song.title
+
+    // ---------------------------------------------------------------- buzzer
+
+    /** Buzzer games: [team] pressed its button. The first one answers; the clock stops. */
+    fun buzz(team: Int) {
+        val q = _question.value
+        if (q.called || q.buzzed != null || team in q.lockedOut) return
+        callAnswer()
+        _question.update { it.copy(buzzed = team) }
+    }
+
+    /** Buzzer games: the judge says whether the team that buzzed got it. */
+    fun buzzerVerdict(correct: Boolean) {
+        val s = _game.value ?: return
+        val q = _question.value
+        val team = q.buzzed ?: return
+        if (correct) {
+            questionJob?.cancel()
+            step { if (it.phase == Phase.Question) GameEngine.reveal(it, Phase.Reveal(q.multiplier, buzzer = team)) else null }
+            player.setSpeed(1f, false)
+            player.play()
+            return
+        }
+        val out = q.lockedOut + team
+        if (out.size >= s.config.teams.size) {
+            // Nobody left to try.
+            _question.update { it.copy(lockedOut = out) }
+            reveal(q.multiplier)
+            return
+        }
+        // The others carry on from where it stopped.
+        pausedTotal += System.currentTimeMillis() - pausedAt
+        _question.value = q.copy(called = false, buzzed = null, lockedOut = out)
+        val r = s.roundConfig
+        if (r.challenge == Challenge.SLOWMO || (r.challenge == Challenge.SNIPPET && q.snippetPlaying)) player.play()
+        questionJob = viewModelScope.launch {
+            when (r.challenge) {
+                Challenge.SNIPPET -> snippetLoop(r)
+                Challenge.SLOWMO -> slowmoLoop(r)
+                Challenge.COVER -> coverLoop(r)
+                else -> Unit
+            }
+        }
     }
 
     fun pickSlot(slot: Int) = _question.update { it.copy(slot = slot) }
@@ -459,9 +607,10 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     /** Someone has the answer: stop the clock and the music. */
     fun callAnswer() {
         val q = _question.value
-        val lyrics = _game.value?.roundConfig?.challenge == Challenge.LYRICS
-        if ((q.loading && !lyrics) || q.called) return
+        val silent = _game.value?.roundConfig?.challenge.let { it == Challenge.LYRICS || it == Challenge.COVER }
+        if ((q.loading && !silent) || q.called) return
         _question.value = q.copy(called = true)
+        pausedAt = System.currentTimeMillis()
         questionJob?.cancel()
         player.pause()
     }

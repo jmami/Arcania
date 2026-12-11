@@ -45,13 +45,39 @@ object AnswerMatcher {
         return false
     }
 
-    /** Whether [guess] names one of the artists credited on the song. */
-    fun matchesArtist(guess: String, artist: String?, others: List<String> = emptyList()): Boolean {
-        val names = (listOfNotNull(artist) + others)
+    /**
+     * Whether a spoken [phrase] ("bohemian rhapsody de queen") contains [answer] somewhere,
+     * allowing for small recognition errors.
+     */
+    fun mentions(phrase: String, answer: String): Boolean {
+        if (matches(phrase, answer)) return true
+        val words = normalize(phrase).split(' ').filter { it.isNotEmpty() }
+        val target = normalize(answer).replace(" ", "")
+        val size = normalize(answer).split(' ').count { it.isNotEmpty() }
+        if (words.isEmpty() || target.isEmpty() || size == 0) return false
+        // Every run of about as many words as the answer has.
+        for (n in (size - 1).coerceAtLeast(1)..size + 1) {
+            for (i in 0..words.size - n) {
+                val run = words.subList(i, i + n).joinToString("")
+                if (run == target || (target.length >= 4 && similarity(run, target) >= 0.8)) return true
+            }
+        }
+        return false
+    }
+
+    /** [mentions] for any of the artists credited on the song. */
+    fun mentionsArtist(phrase: String, artist: String?, others: List<String> = emptyList()): Boolean =
+        artistNames(artist, others).any { mentions(phrase, it) }
+
+    private fun artistNames(artist: String?, others: List<String>): List<String> =
+        (listOfNotNull(artist) + others)
             .flatMap { name -> listOf(name) + name.split(Regex("\\s*(?:,|&|/|;| y | and | x | feat\\.? | ft\\.? )\\s*", RegexOption.IGNORE_CASE)) }
             .filter { it.isNotBlank() }
             .distinct()
-        return names.any { matches(guess, it) }
+
+    /** Whether [guess] names one of the artists credited on the song. */
+    fun matchesArtist(guess: String, artist: String?, others: List<String> = emptyList()): Boolean {
+        return artistNames(artist, others).any { matches(guess, it) }
     }
 
     /** 1 for equal strings, 0 for nothing in common (normalised Levenshtein distance). */
