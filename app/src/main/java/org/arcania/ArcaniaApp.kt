@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.arcania.data.Downloads
 import org.arcania.data.LibraryRepository
@@ -57,7 +58,16 @@ class ArcaniaApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.http })) }
+            .components {
+                // Own dispatcher: on the shared one, audio streams hold most of the 5-per-host
+                // slots for whole tracks and covers queue behind them.
+                val images by lazy {
+                    container.http.newBuilder()
+                        .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
+                        .build()
+                }
+                add(OkHttpNetworkFetcherFactory(callFactory = { images }))
+            }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
             .diskCache {
                 DiskCache.Builder()

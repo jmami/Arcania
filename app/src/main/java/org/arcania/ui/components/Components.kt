@@ -78,6 +78,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import coil3.size.Size
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.arcania.R
@@ -126,8 +127,17 @@ fun CoverArt(
             modifier = Modifier.fillMaxSize(0.4f),
         )
         if (resolved != null) {
+            val context = LocalContext.current
+            // A full artwork URL (player, queue…) is shared by views of very different sizes.
+            // Coil keys its memory cache by request size, so each one would miss the image the
+            // other already has and fetch it again: decode them all at one size instead.
+            val model = if (url != null) {
+                remember(resolved) {
+                    ImageRequest.Builder(context).data(resolved).size(Size(ARTWORK_PX, ARTWORK_PX)).build()
+                }
+            } else resolved
             AsyncImage(
-                model = resolved,
+                model = model,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -135,6 +145,9 @@ fun CoverArt(
         }
     }
 }
+
+/** Decode size of every artwork loaded by URL, so all views share one memory-cache entry. */
+private const val ARTWORK_PX = 800
 
 /** Extracts a vivid colour from an artwork URL (cached by Coil). */
 @Composable
