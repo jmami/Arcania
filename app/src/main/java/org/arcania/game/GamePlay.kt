@@ -153,6 +153,21 @@ fun GamePlayScreen(vm: GameViewModel, state: GameState) {
                 }
             }
         }
+        // Celebrations over everything.
+        val reveal = state.phase as? Phase.Reveal
+        val outcome = reveal?.let { revealOutcome(state, it) }
+        LaunchedEffect(reveal) {
+            when (outcome) {
+                true -> view.buzz(Buzz.RIGHT)
+                false -> view.buzz(Buzz.WRONG)
+                null -> Unit
+            }
+        }
+        if (outcome == true) {
+            val accent = state.roundConfig.challenge.colors
+            Confetti(ConfettiColors + accent, key = state.round to state.turn, burst = true, count = 70, durationMs = 2200)
+        }
+        if (state.phase == Phase.GameOver) Confetti(ConfettiColors, key = "gameover", count = 160, durationMs = 5000)
     }
 
     if (confirmQuit) {
@@ -171,6 +186,21 @@ fun GamePlayScreen(vm: GameViewModel, state: GameState) {
             },
         )
     }
+}
+
+/**
+ * Whether a reveal is a clear success (true), a clear miss (false) or up to the judge (null):
+ * a fitting timeline card, a fully right typed or spoken answer, a buzzer judged right.
+ */
+private fun revealOutcome(state: GameState, r: Phase.Reveal): Boolean? = when {
+    state.roundConfig.challenge == Challenge.TIMELINE -> r.fits
+    r.buzzer != null -> true
+    r.typed != null -> when {
+        r.typed.titleOk && r.typed.artistOk -> true
+        !r.typed.titleOk && !r.typed.artistOk -> false
+        else -> null
+    }
+    else -> null
 }
 
 @Composable
@@ -205,8 +235,18 @@ private fun Scoreboard(state: GameState) {
             val active = state.team == i && state.phase !in listOf(Phase.RoundEnd, Phase.GameOver, Phase.RoundIntro)
             val score by animateFloatAsState(state.scores[i].toFloat(), tween(700), label = "score")
             val color = Color(team.color)
+            val pop = rememberScorePop(state.scores[i])
+            // "+N" next to the score for a moment after it goes up.
+            val last = remember { intArrayOf(state.scores[i]) }
+            var gain by remember { mutableStateOf(0) }
+            LaunchedEffect(state.scores[i]) {
+                val delta = state.scores[i] - last[0]
+                last[0] = state.scores[i]
+                if (delta > 0) { gain = delta; kotlinx.coroutines.delay(1800); gain = 0 }
+            }
             Surface(
                 shape = CircleShape,
+                modifier = Modifier.scale(pop),
                 color = if (active) color.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = if (active) BorderStroke(2.dp, color) else null,
             ) {
@@ -217,6 +257,18 @@ private fun Scoreboard(state: GameState) {
                         modifier = Modifier.padding(horizontal = 6.dp).widthIn(max = 96.dp),
                     )
                     Text("${score.toInt()}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = gain > 0,
+                        enter = fadeIn() + androidx.compose.animation.slideInVertically { it },
+                        exit = fadeOut() + androidx.compose.animation.slideOutVertically { -it },
+                    ) {
+                        var shown by remember { mutableStateOf(0) }
+                        if (gain > 0) shown = gain
+                        Text(
+                            "+$shown", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                            color = Color(0xFF34D399), modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -417,6 +469,7 @@ private fun AnswerArea(
 /** A big button per team; the first to press answers. Teams that missed are greyed out. */
 @Composable
 private fun Buzzers(state: GameState, q: QuestionUi, enabled: Boolean, onBuzz: (Int) -> Unit) {
+    val view = LocalView.current
     Text(stringResource(R.string.quiz_buzz_hint), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
     state.config.teams.indices.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 5.dp)) {
@@ -424,7 +477,7 @@ private fun Buzzers(state: GameState, q: QuestionUi, enabled: Boolean, onBuzz: (
                 val team = state.config.teams[i]
                 val out = i in q.lockedOut
                 Surface(
-                    onClick = { onBuzz(i) },
+                    onClick = { view.buzz(Buzz.PRESS); onBuzz(i) },
                     enabled = enabled && !out,
                     shape = RoundedCornerShape(24.dp),
                     color = Color(team.color).copy(alpha = if (out) 0.15f else 0.9f),
@@ -456,6 +509,7 @@ private fun BuzzedHeadline(state: GameState, buzzed: Int) {
 @Composable
 private fun BuzzedJudge(vm: GameViewModel, state: GameState, q: QuestionUi) {
     BuzzedHeadline(state, q.buzzed ?: return)
+    val view = LocalView.current
     // Hold to see the answer without showing it to everyone.
     var peek by remember { mutableStateOf(false) }
     Surface(
@@ -476,11 +530,11 @@ private fun BuzzedJudge(vm: GameViewModel, state: GameState, q: QuestionUi) {
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(
-            onClick = { vm.buzzerVerdict(true) },
+            onClick = { vm.buzzerVerdict(true) },  // the reveal buzzes
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF34D399), contentColor = Color.Black),
             modifier = Modifier.weight(1f).height(56.dp),
         ) { Text(stringResource(R.string.quiz_correct), style = MaterialTheme.typography.titleMedium) }
-        OutlinedButton(onClick = { vm.buzzerVerdict(false) }, modifier = Modifier.weight(1f).height(56.dp)) {
+        OutlinedButton(onClick = { view.buzz(Buzz.WRONG); vm.buzzerVerdict(false) }, modifier = Modifier.weight(1f).height(56.dp)) {
             Text(stringResource(R.string.quiz_wrong), style = MaterialTheme.typography.titleMedium)
         }
     }
@@ -1096,7 +1150,7 @@ private fun GameOver(state: GameState, onAgain: () -> Unit, onExit: () -> Unit) 
     val top = state.scores.maxOrNull() ?: 0
     val winners = state.config.teams.indices.filter { state.scores[it] == top }
     CardColumn {
-        Icon(Icons.Rounded.EmojiEvents, null, tint = Color(0xFFFFC83D), modifier = Modifier.size(88.dp))
+        Icon(Icons.Rounded.EmojiEvents, null, tint = Color(0xFFFFC83D), modifier = Modifier.size(64.dp))
         val names = winners.joinToString(" & ") { state.config.teams[it].let { t -> "${t.emoji} ${t.name}" } }
         Text(
             if (winners.size > 1) stringResource(R.string.quiz_tie, names) else stringResource(R.string.quiz_winner, names),
@@ -1104,6 +1158,10 @@ private fun GameOver(state: GameState, onAgain: () -> Unit, onExit: () -> Unit) 
             modifier = Modifier.padding(vertical = 8.dp),
         )
         Spacer(Modifier.height(12.dp))
+        if (state.config.teams.size > 1) {
+            Podium(state)
+            Spacer(Modifier.height(20.dp))
+        }
         Standings(state)
         Spacer(Modifier.height(24.dp))
         Button(onClick = onAgain, modifier = Modifier.fillMaxWidth().height(56.dp)) {
