@@ -430,6 +430,37 @@
     <string name="quiz_quit_text">Puedes terminarla ahora y ver quién ha ganado, o descartarla.</string>
     <string name="quiz_finish_now">Ver resultados</string>
     <string name="quiz_discard">Descartar</string>
+    <string name="quiz_lyrics">La letra</string>
+    <string name="quiz_timeline">Línea temporal</string>
+    <string name="quiz_lyrics_rules">Aparecen unos versos con las palabras del título tapadas. ¿Qué canción es? Cada verso de más cuesta puntos; después suena la canción desde esos versos.</string>
+    <string name="quiz_timeline_rules">Cada equipo construye su línea temporal. Suena la canción: colocadla antes, entre o después de vuestras cartas. Si encaja, se queda en vuestra línea y puntúa; si además decís cuál es, hay premio.</string>
+    <string name="quiz_timeline_short">colocar en el tiempo</string>
+    <string name="quiz_lyrics_detail_easy">Dos versos de inicio, del estribillo</string>
+    <string name="quiz_lyrics_detail_normal">Un verso de inicio, de cualquier parte</string>
+    <string name="quiz_lyrics_detail_hard">Un verso de inicio, lejos del estribillo</string>
+    <string name="quiz_preset_timeline">Línea temporal</string>
+    <string name="quiz_save_template">Guardar rondas</string>
+    <string name="quiz_template_name">Nombre, p. ej. Cena familiar</string>
+    <string name="quiz_save">Guardar</string>
+    <string name="quiz_answer_mode">Respuestas</string>
+    <string name="quiz_answer_judge">En voz alta</string>
+    <string name="quiz_answer_typed">Escritas</string>
+    <string name="quiz_answer_typed_short">escrita</string>
+    <string name="quiz_answer_judge_desc">Se dice en voz alta; alguien mira la respuesta y reparte los puntos.</string>
+    <string name="quiz_answer_typed_desc">Se escribe el título y el artista; no cuentan las erratas pequeñas, las tildes ni extras como «Remastered». El juez puede corregirlo.</string>
+    <string name="quiz_not_enough_lyrics">Las rondas de letra necesitan %1$d canciones con letra y solo se han encontrado %2$d</string>
+    <string name="quiz_show_lyrics">Ver la letra</string>
+    <string name="quiz_more_lines">Otro verso</string>
+    <string name="quiz_who_answers">¿Quién responde?</string>
+    <string name="quiz_typed_title">Título</string>
+    <string name="quiz_typed_artist">Artista</string>
+    <string name="quiz_check">Comprobar</string>
+    <string name="quiz_place_it">¿Dónde va?</string>
+    <string name="quiz_here">Aquí</string>
+    <string name="quiz_here_selected">✓ Aquí</string>
+    <string name="quiz_fits">¡Encaja!</string>
+    <string name="quiz_does_not_fit">No va ahí</string>
+    <string name="quiz_bonus">La ha adivinado: +%d</string>
     <string-array name="quiz_team_names">
         <item>Zorros</item>
         <item>Pulpos</item>

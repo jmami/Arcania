@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +46,11 @@ data class QuestionUi(
     val called: Boolean = false,
     val yearChoices: List<Int> = emptyList(),
     val yearGuesses: Map<Int, Int> = emptyMap(),
+    /** Lyrics rounds: every verse on offer, and how many are on screen. */
+    val lyrics: List<String> = emptyList(),
+    val shownLines: Int = 0,
+    /** Timeline rounds: the slot picked so far. */
+    val slot: Int? = null,
 )
 
 class GameViewModel(private val app: AppContainer) : ViewModel() {
@@ -117,6 +124,31 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         if (to !in c.rounds.indices) c else c.copy(rounds = c.rounds.toMutableList().also { it.add(to, it.removeAt(from)) })
     }
 
+    // ---------------------------------------------------------------- templates
+
+    private val _templates = MutableStateFlow(loadTemplates())
+    val templates: StateFlow<List<RoundTemplate>> = _templates
+
+    private fun loadTemplates(): List<RoundTemplate> =
+        prefs.getString("templates", null)?.let {
+            runCatching { json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(RoundTemplate.serializer()), it) }.getOrNull()
+        }.orEmpty()
+
+    private fun saveTemplates(list: List<RoundTemplate>) {
+        _templates.value = list
+        prefs.edit().putString("templates", json.encodeToString(kotlinx.serialization.builtins.ListSerializer(RoundTemplate.serializer()), list)).apply()
+    }
+
+    /** Saves the current rounds as [name], replacing a template of the same name. */
+    fun saveTemplate(name: String) {
+        val clean = name.trim().take(30).ifEmpty { return }
+        saveTemplates(_templates.value.filter { it.name != clean } + RoundTemplate(clean, _config.value.rounds))
+    }
+
+    fun deleteTemplate(t: RoundTemplate) = saveTemplates(_templates.value - t)
+
+    fun applyRounds(rounds: List<RoundConfig>) = _config.update { it.copy(rounds = rounds) }
+
     private fun defaultTeams(): List<Team> {
         val names = app.context.resources.getStringArray(R.array.quiz_team_names)
         return DEFAULT_TEAMS.mapIndexed { i, t -> t.copy(name = names.getOrElse(i) { t.name }) }
@@ -155,27 +187,78 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val f = c.filter
-                val need = c.totalSongs
                 val recent = prefs.getStringSet("recent", emptySet()).orEmpty()
-                suspend fun query(exclude: Collection<String>) = app.db.songs().quizPool(
+                suspend fun query(exclude: Collection<String>, limit: Int) = app.db.songs().quizPool(
                     f.folders.isEmpty(), f.folders, f.decades.isEmpty(), f.decades,
-                    f.genres.isEmpty(), f.genres, f.starredOnly, f.knownFirst, exclude, (need + SPARES) * 3,
+                    f.genres.isEmpty(), f.genres, f.starredOnly, f.knownFirst, exclude, limit,
                 ).map { it.toSong() }
+
+                // Lyrics rounds need songs whose lyrics the server has: look for them first.
+                val lyricNeed = c.rounds.filter { it.challenge == Challenge.LYRICS }.sumOf { c.songsIn(it) }
+                var withLyrics = emptyList<Song>()
+                if (lyricNeed > 0) {
+                    var candidates = query(recent, LYRICS_CANDIDATES)
+                    if (candidates.size < LYRICS_CANDIDATES) candidates = (candidates + query(emptyList(), LYRICS_CANDIDATES)).distinctBy { it.id }
+                    withLyrics = findWithLyrics(spreadArtists(candidates), lyricNeed + SPARES)
+                    if (withLyrics.size < lyricNeed) {
+                        app.toast(app.context.getString(R.string.quiz_not_enough_lyrics, lyricNeed, withLyrics.size))
+                        return@launch
+                    }
+                }
+                val lyricIds = withLyrics.map { it.id }.toSet()
+
+                val need = c.totalSongs - lyricNeed
                 // Songs from recent games only if there are not enough others.
-                var candidates = query(recent)
-                if (candidates.size < need) candidates = query(emptyList())
+                var candidates = query(recent + lyricIds, (need + SPARES) * 3)
+                if (candidates.size < need) candidates = query(lyricIds, (need + SPARES) * 3)
                 val picked = spreadArtists(candidates).take(need + SPARES)
                 val pool = picked.take(need).shuffled() + picked.drop(need)
                 if (pool.size < need) {
                     app.toast(app.context.getString(R.string.quiz_not_enough, need, pool.size))
                     return@launch
                 }
-                rememberUsed(pool.take(need))
-                _game.value = GameEngine.start(c, pool)
+
+                // Deal: a first timeline card per team, then each round from its own pile.
+                var general = pool
+                var lyricPile = withLyrics.take(lyricNeed).shuffled()
+                val starters = if (c.hasTimeline) general.take(c.teams.size).also { general = general.drop(it.size) } else emptyList()
+                val rounds = c.rounds.map { r ->
+                    val n = c.songsIn(r)
+                    if (r.challenge == Challenge.LYRICS) lyricPile.take(n).also { lyricPile = lyricPile.drop(n) }
+                    else general.take(n).also { general = general.drop(n) }
+                }
+                lyricSpares = withLyrics.drop(lyricNeed)
+                rememberUsed(rounds.flatten() + starters)
+                _game.value = GameEngine.start(c, rounds, starters, general)
             } finally {
                 _starting.value = false
             }
         }
+    }
+
+    /** Lyrics found for the songs of this game. */
+    private val lyricsCache = HashMap<String, org.arcania.data.api.StructuredLyrics>()
+    private var lyricSpares = emptyList<Song>()
+
+    /** The first [count] of [candidates] with usable lyrics, asking the server a few at a time. */
+    private suspend fun findWithLyrics(candidates: List<Song>, count: Int): List<Song> {
+        val found = mutableListOf<Song>()
+        for (chunk in candidates.chunked(8)) {
+            val results = kotlinx.coroutines.coroutineScope {
+                chunk.map { song ->
+                    async {
+                        val lyrics = runCatching { app.api.lyrics(song) }.getOrDefault(emptyList())
+                            .firstOrNull { l -> LyricsQuiz.pick(l, song.title, Difficulty.NORMAL) != null }
+                        song to lyrics
+                    }
+                }.awaitAll()
+            }
+            results.forEach { (song, lyrics) ->
+                if (lyrics != null && found.size < count) { lyricsCache[song.id] = lyrics; found += song }
+            }
+            if (found.size >= count) break
+        }
+        return found
     }
 
     /** Puts one song per artist first, so no artist dominates a game; keeps the query's order. */
@@ -214,14 +297,24 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         val s = _game.value ?: return
         val r = s.roundConfig
         val duration = s.song.duration * 1000L
+        var question = QuestionUi()
         startPos = when (r.challenge) {
             Challenge.SNIPPET -> Scoring.snippetStartMs(r.position, duration, Scoring.snippetMs(r.difficulty), Random.nextFloat())
-            Challenge.SLOWMO, Challenge.YEAR -> (duration * 0.35).toLong()
+            Challenge.SLOWMO, Challenge.YEAR, Challenge.TIMELINE -> (duration * 0.35).toLong()
+            Challenge.LYRICS -> {
+                val clue = lyricsCache[s.song.id]?.let { LyricsQuiz.pick(it, s.song.title, r.difficulty) }
+                // Not expected (lyrics are checked when the game starts), but never loop.
+                if (clue == null && lyricSpares.isNotEmpty()) { replaceSong(); return }
+                val initial = LyricsQuiz.initialLines(r.difficulty)
+                question = QuestionUi(loading = false, lyrics = clue?.lines.orEmpty(), shownLines = initial, multiplier = 1f)
+                // On the reveal, the song plays from the first verse shown.
+                clue?.startMs ?: (duration * 0.35).toLong()
+            }
         }
         questionJob?.cancel()
         player.setSpeed(1f, false)
         player.load(s.song, startPos)
-        _question.value = QuestionUi()
+        _question.value = question
     }
 
     fun beginTurn() {
@@ -234,6 +327,9 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 Challenge.SNIPPET -> runSnippet(r)
                 Challenge.SLOWMO -> runSlowmo(r)
                 Challenge.YEAR -> runYear(s)
+                Challenge.TIMELINE -> if (startMusic()) _question.update { it.copy(loading = false) }
+                // The verses are already on screen; the music waits for the reveal.
+                Challenge.LYRICS -> Unit
             }
         }
     }
@@ -317,10 +413,54 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         _question.update { it.copy(loading = false) }
     }
 
+    /** Lyrics: one more verse, for fewer points. */
+    fun moreLines() {
+        val q = _question.value
+        val r = _game.value?.roundConfig ?: return
+        if (q.called || q.shownLines >= q.lyrics.size) return
+        val shown = q.shownLines + 1
+        _question.value = q.copy(shownLines = shown, multiplier = LyricsQuiz.multiplier(shown, LyricsQuiz.initialLines(r.difficulty)))
+    }
+
+    /** Typed answer from [team]: compared with the song, then the answer is shown. */
+    fun submitTyped(team: Int, title: String, artist: String) {
+        val s = _game.value ?: return
+        val song = s.song
+        val typed = TypedAnswer(
+            team, title.trim(), artist.trim(),
+            titleOk = AnswerMatcher.matches(title, song.title),
+            artistOk = AnswerMatcher.matchesArtist(artist, song.artist, song.artists?.map { it.name }.orEmpty()),
+        )
+        questionJob?.cancel()
+        step { if (it.phase == Phase.Question) GameEngine.reveal(it, Phase.Reveal(_question.value.multiplier, typed = typed)) else null }
+        player.setSpeed(1f, false)
+        player.play()
+    }
+
+    fun pickSlot(slot: Int) = _question.update { it.copy(slot = slot) }
+
+    /** Timeline: the team settles on the slot picked. */
+    fun placeCard() {
+        val slot = _question.value.slot ?: return
+        step { if (it.phase == Phase.Question) GameEngine.place(it, slot) else null }
+    }
+
+    /** Timeline: closes the turn; a card that fits joins the team's timeline. */
+    fun awardTimeline(bonus: Boolean) {
+        val s = _game.value ?: return
+        val reveal = s.phase as? Phase.Reveal ?: return
+        val team = s.team ?: return
+        if (reveal.fits) {
+            set(GameEngine.addToTimeline(s, team, s.song))
+            award(mapOf(team to Scoring.TIMELINE_POINTS + if (bonus) Scoring.TIMELINE_BONUS else 0))
+        } else award(emptyMap())
+    }
+
     /** Someone has the answer: stop the clock and the music. */
     fun callAnswer() {
         val q = _question.value
-        if (q.loading || q.called) return
+        val lyrics = _game.value?.roundConfig?.challenge == Challenge.LYRICS
+        if ((q.loading && !lyrics) || q.called) return
         _question.value = q.copy(called = true)
         questionJob?.cancel()
         player.pause()
@@ -368,7 +508,13 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     fun replaceSong() {
         val s = _game.value ?: return
         questionJob?.cancel()
-        val next = GameEngine.replaceSong(if (s.phase == Phase.Question) s else s.copy(phase = Phase.Ready))
+        val from = if (s.phase == Phase.Question) s else s.copy(phase = Phase.Ready)
+        val lyricSpare = lyricSpares.firstOrNull().takeIf { s.roundConfig.challenge == Challenge.LYRICS }
+        val next = if (lyricSpare != null) {
+            lyricSpares = lyricSpares.drop(1)
+            GameEngine.replaceSongWith(from, lyricSpare)
+        } else if (s.roundConfig.challenge == Challenge.LYRICS) null
+        else GameEngine.replaceSong(from)
         if (next == null) {
             app.toast(app.context.getString(R.string.quiz_no_spares))
             set(s.copy(phase = Phase.Ready))
@@ -404,6 +550,8 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     private companion object {
         const val SPARES = 8
         const val RECENT_MEMORY = 400
+        /** Songs whose lyrics are checked, at most, to fill the lyrics rounds. */
+        const val LYRICS_CANDIDATES = 120
         val TICK = 100.milliseconds
         val LOAD_TIMEOUT = 20.seconds
     }

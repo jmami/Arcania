@@ -21,11 +21,18 @@ sealed interface Phase {
         val multiplier: Float = 1f,
         /** Year rounds: each team's guess. */
         val yearGuesses: Map<Int, Int> = emptyMap(),
+        /** Timeline rounds: where the team put the song, and whether it fits there. */
+        val slot: Int? = null,
+        val fits: Boolean = false,
+        /** Typed answer, when the round asks for one. */
+        val typed: TypedAnswer? = null,
     ) : Phase
     /** Standings between rounds. */
     data object RoundEnd : Phase
     data object GameOver : Phase
 }
+
+data class TypedAnswer(val team: Int, val title: String, val artist: String, val titleOk: Boolean, val artistOk: Boolean)
 
 data class TurnResult(val round: Int, val song: Song, val team: Int?, val awards: Map<Int, Int>)
 
@@ -40,6 +47,8 @@ data class GameState(
     val phase: Phase = Phase.RoundIntro,
     val scores: List<Int> = List(config.teams.size) { 0 },
     val log: List<TurnResult> = emptyList(),
+    /** Each team's timeline: songs in year order. */
+    val timelines: List<List<Song>> = List(config.teams.size) { emptyList() },
 ) {
     val roundConfig: RoundConfig get() = config.rounds[round]
     val roundSongs: List<Song> get() = songs[round]
@@ -48,7 +57,7 @@ data class GameState(
 
     /** The team whose turn it is, or null when every team plays at once. */
     val team: Int?
-        get() = if (config.turnMode == TurnMode.OPEN || config.teams.isEmpty()) null
+        get() = if (!config.takesTurns(roundConfig) || config.teams.isEmpty()) null
         // Each round starts with a different team so nobody always goes first.
         else (turn + round) % config.teams.size
 
@@ -67,16 +76,32 @@ data class GameState(
 
 object GameEngine {
 
-    /** Deals [pool] into the rounds of [config]; whatever is left becomes spares. */
+    /**
+     * Deals [pool] into the rounds of [config] (after each team's first timeline card,
+     * if there is a timeline round); whatever is left becomes spares.
+     */
     fun start(config: GameConfig, pool: List<Song>): GameState {
-        require(config.rounds.isNotEmpty()) { "No rounds" }
         var rest = pool
+        val starters = if (config.hasTimeline) rest.take(config.teams.size).also { rest = rest.drop(it.size) } else emptyList()
         val rounds = config.rounds.map { r ->
             val n = config.songsIn(r)
             rest.take(n).also { rest = rest.drop(n) }
         }
-        require(rounds.all { it.isNotEmpty() }) { "Not enough songs" }
-        return GameState(config, rounds, spares = rest)
+        return start(config, rounds, starters, rest)
+    }
+
+    /** Starts with the songs already dealt: [rounds] in order, a timeline card per team in [starters]. */
+    fun start(config: GameConfig, rounds: List<List<Song>>, starters: List<Song>, spares: List<Song>): GameState {
+        require(config.rounds.isNotEmpty()) { "No rounds" }
+        require(rounds.size == config.rounds.size && rounds.all { it.isNotEmpty() }) { "Not enough songs" }
+        val timelines = config.teams.indices.map { i -> listOfNotNull(starters.getOrNull(i)) }
+        return GameState(config, rounds, spares = spares, timelines = timelines)
+    }
+
+    /** Adds [song] to [team]'s timeline, keeping it in year order. */
+    fun addToTimeline(s: GameState, team: Int, song: Song): GameState {
+        val line = (s.timelines[team] + song).sortedBy { it.year ?: 0 }
+        return s.copy(timelines = s.timelines.toMutableList().also { it[team] = line })
     }
 
     fun beginRound(s: GameState): GameState {
@@ -89,9 +114,19 @@ object GameEngine {
         return s.copy(phase = Phase.Question)
     }
 
-    fun reveal(s: GameState, multiplier: Float = 1f, yearGuesses: Map<Int, Int> = emptyMap()): GameState {
+    fun reveal(s: GameState, multiplier: Float = 1f, yearGuesses: Map<Int, Int> = emptyMap()): GameState =
+        reveal(s, Phase.Reveal(multiplier, yearGuesses))
+
+    fun reveal(s: GameState, reveal: Phase.Reveal): GameState {
         check(s.phase == Phase.Question)
-        return s.copy(phase = Phase.Reveal(multiplier, yearGuesses))
+        return s.copy(phase = reveal)
+    }
+
+    /** Timeline: [team] put the current song in [slot] of its timeline. */
+    fun place(s: GameState, slot: Int): GameState {
+        val team = s.team ?: return s
+        val years = s.timelines[team].map { it.year ?: 0 }
+        return reveal(s, Phase.Reveal(slot = slot, fits = Scoring.fitsTimeline(years, slot, s.song.year ?: 0)))
     }
 
     /** Closes the turn with [awards] (team -> points) and moves on. */
@@ -118,9 +153,14 @@ object GameEngine {
      */
     fun replaceSong(s: GameState): GameState? {
         val spare = s.spares.firstOrNull() ?: return null
-        val round = s.roundSongs.toMutableList().also { it[s.turn] = spare }
+        return replaceSongWith(s, spare).copy(spares = s.spares.drop(1))
+    }
+
+    /** Like [replaceSong], with a song chosen by the caller. */
+    fun replaceSongWith(s: GameState, song: Song): GameState {
+        val round = s.roundSongs.toMutableList().also { it[s.turn] = song }
         val songs = s.songs.toMutableList().also { it[s.round] = round }
-        return s.copy(songs = songs, spares = s.spares.drop(1), phase = Phase.Ready)
+        return s.copy(songs = songs, phase = Phase.Ready)
     }
 
     /** Ends the game now (the remaining turns are skipped). */

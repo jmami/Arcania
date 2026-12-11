@@ -32,6 +32,11 @@ import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.InputChip
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -85,6 +90,8 @@ val Challenge.icon: ImageVector
         Challenge.SNIPPET -> Icons.Rounded.GraphicEq
         Challenge.SLOWMO -> Icons.Rounded.SlowMotionVideo
         Challenge.YEAR -> Icons.Rounded.Event
+        Challenge.LYRICS -> Icons.Rounded.Lyrics
+        Challenge.TIMELINE -> Icons.Rounded.Timeline
     }
 
 val Challenge.colors: List<Color>
@@ -92,6 +99,8 @@ val Challenge.colors: List<Color>
         Challenge.SNIPPET -> listOf(Color(0xFF7C5CFF), Color(0xFF3A1FB8))
         Challenge.SLOWMO -> listOf(Color(0xFF14B8A6), Color(0xFF0E5E73))
         Challenge.YEAR -> listOf(Color(0xFFF59E0B), Color(0xFFB45309))
+        Challenge.LYRICS -> listOf(Color(0xFFF472B6), Color(0xFF9D174D))
+        Challenge.TIMELINE -> listOf(Color(0xFF60A5FA), Color(0xFF1E3A8A))
     }
 
 @Composable
@@ -100,6 +109,8 @@ fun Challenge.label(): String = stringResource(
         Challenge.SNIPPET -> R.string.quiz_snippet
         Challenge.SLOWMO -> R.string.quiz_slowmo
         Challenge.YEAR -> R.string.quiz_year
+        Challenge.LYRICS -> R.string.quiz_lyrics
+        Challenge.TIMELINE -> R.string.quiz_timeline
     }
 )
 
@@ -109,6 +120,8 @@ fun Challenge.rules(): String = stringResource(
         Challenge.SNIPPET -> R.string.quiz_snippet_rules
         Challenge.SLOWMO -> R.string.quiz_slowmo_rules
         Challenge.YEAR -> R.string.quiz_year_rules
+        Challenge.LYRICS -> R.string.quiz_lyrics_rules
+        Challenge.TIMELINE -> R.string.quiz_timeline_rules
     }
 )
 
@@ -144,15 +157,19 @@ fun YearMode.label(): String = stringResource(
 /** One line describing a round's settings. */
 @Composable
 fun RoundConfig.summary(turnMode: TurnMode): String {
+    val perTeam = turnMode == TurnMode.TURNS || challenge == Challenge.TIMELINE
     val count = pluralStringResource(
-        if (turnMode == TurnMode.TURNS) R.plurals.quiz_songs_per_team else R.plurals.quiz_songs, songs, songs,
+        if (perTeam) R.plurals.quiz_songs_per_team else R.plurals.quiz_songs, songs, songs,
     )
     val detail = when (challenge) {
         Challenge.SNIPPET -> "${position.label()} · ${difficulty.label()}"
         Challenge.SLOWMO -> difficulty.label() + if (tape) " · " + stringResource(R.string.quiz_tape_short) else ""
         Challenge.YEAR -> yearMode.label()
+        Challenge.LYRICS -> difficulty.label()
+        Challenge.TIMELINE -> stringResource(R.string.quiz_timeline_short)
     }
-    return "$detail · $count"
+    val typed = if (challenge.namesTheSong && answer == AnswerMode.TYPED) " · " + stringResource(R.string.quiz_answer_typed_short) else ""
+    return "$detail$typed · $count"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -167,6 +184,8 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
     val starting by vm.starting.collectAsState()
     var editing by remember { mutableStateOf<Int?>(null) }
     var allGenres by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    val templates by vm.templates.collectAsState()
     val need = config.totalSongs
 
     Column(Modifier.fillMaxSize()) {
@@ -278,9 +297,30 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
             // ---- rounds
             Section(stringResource(R.string.quiz_rounds))
             Chips {
-                AssistChip(onClick = { vm.updateConfig { it.copy(rounds = Presets.QUICK) } }, label = { Text(stringResource(R.string.quiz_preset_quick)) })
-                AssistChip(onClick = { vm.updateConfig { it.copy(rounds = Presets.CLASSIC) } }, label = { Text(stringResource(R.string.quiz_preset_classic)) })
-                AssistChip(onClick = { vm.updateConfig { it.copy(rounds = Presets.EXPERT) } }, label = { Text(stringResource(R.string.quiz_preset_expert)) })
+                AssistChip(onClick = { vm.applyRounds(Presets.QUICK) }, label = { Text(stringResource(R.string.quiz_preset_quick)) })
+                AssistChip(onClick = { vm.applyRounds(Presets.CLASSIC) }, label = { Text(stringResource(R.string.quiz_preset_classic)) })
+                AssistChip(onClick = { vm.applyRounds(Presets.HITSTER) }, label = { Text(stringResource(R.string.quiz_preset_timeline)) })
+                AssistChip(onClick = { vm.applyRounds(Presets.EXPERT) }, label = { Text(stringResource(R.string.quiz_preset_expert)) })
+                // The user's own templates: tap to use, the cross deletes.
+                templates.forEach { t ->
+                    InputChip(
+                        selected = false,
+                        onClick = { vm.applyRounds(t.rounds) },
+                        label = { Text(t.name) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Rounded.Close, stringResource(R.string.quiz_remove),
+                                Modifier.size(18.dp).clickable { vm.deleteTemplate(t) },
+                            )
+                        },
+                    )
+                }
+                if (config.rounds.isNotEmpty()) {
+                    TextButton(onClick = { naming = true }) {
+                        Icon(Icons.Rounded.Save, null, Modifier.padding(end = 6.dp).size(18.dp))
+                        Text(stringResource(R.string.quiz_save_template))
+                    }
+                }
             }
             config.rounds.forEachIndexed { i, round ->
                 RoundCard(
@@ -335,6 +375,27 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                 }
             }
         }
+    }
+
+    if (naming) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text(stringResource(R.string.quiz_save_template)) },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(30) }, singleLine = true,
+                    placeholder = { Text(stringResource(R.string.quiz_template_name)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank(), onClick = { vm.saveTemplate(name); naming = false }) {
+                    Text(stringResource(R.string.quiz_save))
+                }
+            },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     editing?.let { i ->
@@ -494,7 +555,11 @@ private fun RoundCard(
 private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (RoundConfig) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Challenge.entries.forEach { c ->
                     val selected = c == round.challenge
                     Surface(
@@ -502,14 +567,17 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                         shape = MaterialTheme.shapes.large,
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(108.dp),
                     ) {
                         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(
                                 Modifier.size(40.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Brush.linearGradient(c.colors)),
                                 contentAlignment = Alignment.Center,
                             ) { Icon(c.icon, null, tint = Color.White) }
-                            Text(c.label(), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                            Text(
+                                c.label(), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
+                            )
                         }
                     }
                 }
@@ -523,7 +591,10 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
 
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(if (turnMode == TurnMode.TURNS) R.string.quiz_songs_per_team_label else R.string.quiz_songs_label),
+                    stringResource(
+                        if (turnMode == TurnMode.TURNS || round.challenge == Challenge.TIMELINE) R.string.quiz_songs_per_team_label
+                        else R.string.quiz_songs_label
+                    ),
                     style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
                 )
                 FilledTonalIconButton(onClick = { onChange(round.copy(songs = (round.songs - 1).coerceAtLeast(1))) }) { Icon(Icons.Rounded.Remove, null) }
@@ -531,7 +602,7 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                 FilledTonalIconButton(onClick = { onChange(round.copy(songs = (round.songs + 1).coerceAtMost(20))) }) { Icon(Icons.Rounded.Add, null) }
             }
 
-            if (round.challenge != Challenge.YEAR) {
+            if (round.challenge.hasDifficulty) {
                 EditorLabel(stringResource(R.string.quiz_difficulty))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Difficulty.entries.forEachIndexed { i, d ->
@@ -544,11 +615,15 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                     }
                 }
                 val d = round.difficulty
-                val detail = if (round.challenge == Challenge.SNIPPET) stringResource(
-                    R.string.quiz_snippet_detail, Scoring.snippetMs(d) / 1000, Scoring.answerMs(d) / 1000,
-                ) else stringResource(
-                    R.string.quiz_slowmo_detail, "×%.2f".format(Scoring.slowmoStartSpeed(d)), Scoring.slowmoRampMs(d) / 1000,
-                )
+                val detail = when (round.challenge) {
+                    Challenge.SNIPPET -> stringResource(R.string.quiz_snippet_detail, Scoring.snippetMs(d) / 1000, Scoring.answerMs(d) / 1000)
+                    Challenge.SLOWMO -> stringResource(R.string.quiz_slowmo_detail, "×%.2f".format(Scoring.slowmoStartSpeed(d)), Scoring.slowmoRampMs(d) / 1000)
+                    else -> stringResource(
+                        if (d == Difficulty.EASY) R.string.quiz_lyrics_detail_easy
+                        else if (d == Difficulty.NORMAL) R.string.quiz_lyrics_detail_normal
+                        else R.string.quiz_lyrics_detail_hard
+                    )
+                }
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
 
@@ -562,6 +637,7 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                     }
                 }
                 Challenge.SLOWMO -> SwitchRow(stringResource(R.string.quiz_tape), stringResource(R.string.quiz_tape_desc), round.tape) { onChange(round.copy(tape = it)) }
+                Challenge.LYRICS, Challenge.TIMELINE -> Unit
                 Challenge.YEAR -> {
                     EditorLabel(stringResource(R.string.quiz_year_mode))
                     YearMode.entries.forEach { m ->
@@ -586,6 +662,23 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                         }
                     }
                 }
+            }
+            if (round.challenge.namesTheSong) {
+                EditorLabel(stringResource(R.string.quiz_answer_mode))
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    AnswerMode.entries.forEachIndexed { i, m ->
+                        SegmentedButton(
+                            selected = round.answer == m,
+                            onClick = { onChange(round.copy(answer = m)) },
+                            shape = SegmentedButtonDefaults.itemShape(i, AnswerMode.entries.size),
+                        ) { Text(stringResource(if (m == AnswerMode.JUDGE) R.string.quiz_answer_judge else R.string.quiz_answer_typed)) }
+                    }
+                }
+                Text(
+                    stringResource(if (round.answer == AnswerMode.JUDGE) R.string.quiz_answer_judge_desc else R.string.quiz_answer_typed_desc),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
             }
             Spacer(Modifier.height(8.dp))
         }

@@ -122,6 +122,22 @@ object Scoring {
         return picks.sorted()
     }
 
+    // ---------------------------------------------------------------- timeline
+
+    const val TIMELINE_POINTS = 10
+    /** Placed right and also named the title and artist. */
+    const val TIMELINE_BONUS = 5
+
+    /**
+     * Whether a song from [year] belongs in [slot] of a timeline whose cards have
+     * [years] in order (slot 0 = before the first card). Equal years fit either side.
+     */
+    fun fitsTimeline(years: List<Int>, slot: Int, year: Int): Boolean {
+        val lower = years.getOrNull(slot - 1) ?: Int.MIN_VALUE
+        val upper = years.getOrNull(slot) ?: Int.MAX_VALUE
+        return year in lower..upper
+    }
+
     // ---------------------------------------------------------------- general
 
     fun points(base: Int, multiplier: Float): Int = (base * multiplier).roundToInt()

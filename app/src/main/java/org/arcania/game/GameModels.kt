@@ -9,7 +9,15 @@ import kotlinx.serialization.Serializable
 
 /** The kinds of challenge a round can use. */
 @Serializable
-enum class Challenge { SNIPPET, SLOWMO, YEAR }
+enum class Challenge {
+    SNIPPET, SLOWMO, YEAR, LYRICS, TIMELINE;
+
+    /** Whether the answer is a title and an artist (judged or typed). */
+    val namesTheSong: Boolean get() = this == SNIPPET || this == SLOWMO || this == LYRICS
+
+    /** Whether the round uses difficulty levels. */
+    val hasDifficulty: Boolean get() = this == SNIPPET || this == SLOWMO || this == LYRICS
+}
 
 /** Where a snippet is taken from. */
 @Serializable
@@ -29,6 +37,10 @@ enum class YearMode { CHOICES, DECADE_HINT, FREE }
 @Serializable
 enum class TurnMode { TURNS, OPEN }
 
+/** How title and artist answers are checked: by a person, or typed and compared. */
+@Serializable
+enum class AnswerMode { JUDGE, TYPED }
+
 @Serializable
 data class Team(val name: String, val emoji: String, val color: Long)
 
@@ -42,6 +54,7 @@ data class RoundConfig(
     val yearMode: YearMode = YearMode.DECADE_HINT,
     /** Slow motion like a slowed-down tape (pitch drops too) rather than time-stretched. */
     val tape: Boolean = true,
+    val answer: AnswerMode = AnswerMode.JUDGE,
 )
 
 @Serializable
@@ -64,11 +77,18 @@ data class GameConfig(
     val filter: SongFilter = SongFilter(),
     val rounds: List<RoundConfig> = Presets.CLASSIC,
 ) {
+    /** Whether [round] gives each song to one team in turn (a timeline is always personal). */
+    fun takesTurns(round: RoundConfig): Boolean =
+        turnMode == TurnMode.TURNS || round.challenge == Challenge.TIMELINE
+
     /** Songs a round needs. */
     fun songsIn(round: RoundConfig): Int =
-        if (turnMode == TurnMode.TURNS) round.songs * teams.size.coerceAtLeast(1) else round.songs
+        if (takesTurns(round)) round.songs * teams.size.coerceAtLeast(1) else round.songs
 
-    val totalSongs: Int get() = rounds.sumOf { songsIn(it) }
+    val hasTimeline: Boolean get() = rounds.any { it.challenge == Challenge.TIMELINE }
+
+    /** Every song of the game, including each team's first timeline card. */
+    val totalSongs: Int get() = rounds.sumOf { songsIn(it) } + if (hasTimeline) teams.size else 0
 }
 
 val TEAM_COLORS = listOf(
@@ -86,6 +106,10 @@ val DEFAULT_TEAMS = listOf(
     Team("Ranas", "🐸", TEAM_COLORS[5]),
 )
 
+/** A set of rounds saved under a name. */
+@Serializable
+data class RoundTemplate(val name: String, val rounds: List<RoundConfig>)
+
 object Presets {
     val CLASSIC = listOf(
         RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.NORMAL, position = SnippetPosition.START),
@@ -96,6 +120,11 @@ object Presets {
     val QUICK = listOf(
         RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.EASY, position = SnippetPosition.START),
         RoundConfig(Challenge.YEAR, songs = 1, yearMode = YearMode.CHOICES),
+    )
+    val HITSTER = listOf(
+        RoundConfig(Challenge.TIMELINE, songs = 3),
+        RoundConfig(Challenge.LYRICS, songs = 1, difficulty = Difficulty.NORMAL),
+        RoundConfig(Challenge.TIMELINE, songs = 3),
     )
     val EXPERT = listOf(
         RoundConfig(Challenge.SNIPPET, songs = 3, difficulty = Difficulty.EXPERT, position = SnippetPosition.RANDOM),

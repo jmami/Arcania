@@ -431,6 +431,37 @@
     <string name="quiz_quit_text">You can end it now and see who won, or throw it away.</string>
     <string name="quiz_finish_now">See results</string>
     <string name="quiz_discard">Throw away</string>
+    <string name="quiz_lyrics">The lyrics</string>
+    <string name="quiz_timeline">Timeline</string>
+    <string name="quiz_lyrics_rules">A few verses appear with the title\'s words covered. Which song is it? Every extra verse costs points; then the song plays from those verses.</string>
+    <string name="quiz_timeline_rules">Each team builds its own timeline. The song plays: put it before, between or after your cards. If it fits, it joins your timeline and scores; naming it too earns a bonus.</string>
+    <string name="quiz_timeline_short">place it in time</string>
+    <string name="quiz_lyrics_detail_easy">Two verses to start, from the chorus</string>
+    <string name="quiz_lyrics_detail_normal">One verse to start, anywhere in the song</string>
+    <string name="quiz_lyrics_detail_hard">One verse to start, away from the chorus</string>
+    <string name="quiz_preset_timeline">Timeline</string>
+    <string name="quiz_save_template">Save rounds</string>
+    <string name="quiz_template_name">Name, e.g. Family dinner</string>
+    <string name="quiz_save">Save</string>
+    <string name="quiz_answer_mode">Answers</string>
+    <string name="quiz_answer_judge">Out loud</string>
+    <string name="quiz_answer_typed">Typed</string>
+    <string name="quiz_answer_typed_short">typed</string>
+    <string name="quiz_answer_judge_desc">Say it out loud; someone looks at the answer and awards the points.</string>
+    <string name="quiz_answer_typed_desc">Type the title and the artist; small typos, accents and extras such as \"Remastered\" don\'t count. The judge can still change it.</string>
+    <string name="quiz_not_enough_lyrics">The lyrics rounds need %1$d songs with lyrics and only %2$d were found</string>
+    <string name="quiz_show_lyrics">Show the lyrics</string>
+    <string name="quiz_more_lines">Another verse</string>
+    <string name="quiz_who_answers">Who is answering?</string>
+    <string name="quiz_typed_title">Title</string>
+    <string name="quiz_typed_artist">Artist</string>
+    <string name="quiz_check">Check</string>
+    <string name="quiz_place_it">Where does it go?</string>
+    <string name="quiz_here">Here</string>
+    <string name="quiz_here_selected">✓ Here</string>
+    <string name="quiz_fits">It fits!</string>
+    <string name="quiz_does_not_fit">It doesn\'t go there</string>
+    <string name="quiz_bonus">Named it: +%d</string>
     <string-array name="quiz_team_names">
         <item>Foxes</item>
         <item>Octopuses</item>

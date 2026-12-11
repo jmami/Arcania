@@ -83,3 +83,32 @@ class GameEngineTest {
         assertEquals("s2", s.nextSong?.id)
     }
 }
+
+class TimelineEngineTest {
+    private fun song(id: Int, year: Int) = Song(id = "s$id", title = "Song $id", year = year)
+
+    @Test fun startersAndPlacement() {
+        val config = GameConfig(
+            teams = DEFAULT_TEAMS.take(2),
+            turnMode = TurnMode.OPEN,
+            rounds = listOf(RoundConfig(Challenge.TIMELINE, songs = 1)),
+        )
+        // A timeline is personal even when everyone plays at once.
+        assertEquals(2 + 2, config.totalSongs)
+        var s = GameEngine.start(config, listOf(song(0, 1980), song(1, 2000), song(2, 1990), song(3, 1970)))
+        assertEquals(listOf(listOf("s0"), listOf("s1")), s.timelines.map { l -> l.map { it.id } })
+        s = GameEngine.beginTurn(GameEngine.beginRound(s))
+        assertEquals(0, s.team)
+        // 1990 after 1980: fits.
+        s = GameEngine.place(s, 1)
+        val reveal = s.phase as Phase.Reveal
+        assertTrue(reveal.fits)
+        s = GameEngine.addToTimeline(s, 0, s.song)
+        assertEquals(listOf(1980, 1990), s.timelines[0].map { it.year })
+        s = GameEngine.award(s, mapOf(0 to Scoring.TIMELINE_POINTS))
+        assertEquals(1, s.team)
+        // 1970 after 2000: wrong.
+        s = GameEngine.place(GameEngine.beginTurn(s), 1)
+        assertTrue(!(s.phase as Phase.Reveal).fits)
+    }
+}
