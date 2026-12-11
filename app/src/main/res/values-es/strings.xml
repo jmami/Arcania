@@ -323,4 +323,119 @@
     <string name="sleep_timer_close_app_desc">Si el temporizador acaba entre las 22:00 y las 8:00, cierra Arcanía para que los botones de los cascos o el Bluetooth no vuelvan a reproducir</string>
     <string name="podcast_tab_summary">Resumen</string>
     <string name="show_more">Mostrar más</string>
+    <!-- Juego musical -->
+    <string name="quiz_title">Juego musical</string>
+    <string name="quiz_intro">Adivinad por equipos canciones de tu biblioteca: fragmentos cortos, a cámara lenta y el año en que salieron.</string>
+    <string name="quiz_teams">Equipos</string>
+    <string name="quiz_add_team">Añadir equipo</string>
+    <string name="quiz_remove">Quitar</string>
+    <string name="quiz_mode_turns">Por turnos</string>
+    <string name="quiz_mode_open">Todos a la vez</string>
+    <string name="quiz_mode_turns_desc">Cada canción es para un equipo. Si falla, otro equipo puede llevarse el rebote.</string>
+    <string name="quiz_mode_open_desc">Todos los equipos escuchan a la vez: puntúa quien lo diga primero y acierte.</string>
+    <string name="quiz_songs_source">Canciones</string>
+    <string name="quiz_all">Todas</string>
+    <string name="quiz_decades">Décadas</string>
+    <string name="quiz_genres">Géneros</string>
+    <string name="quiz_more">Más</string>
+    <string name="quiz_less">Menos</string>
+    <string name="quiz_starred_only">Solo favoritas</string>
+    <string name="quiz_known_first">Primero las conocidas</string>
+    <string name="quiz_known_first_desc">Prioriza canciones que has escuchado o marcado como favoritas</string>
+    <plurals name="quiz_pool">
+        <item quantity="one">%d canción disponible</item>
+        <item quantity="other">%d canciones disponibles</item>
+    </plurals>
+    <string name="quiz_rounds">Rondas</string>
+    <string name="quiz_preset_quick">Rápida</string>
+    <string name="quiz_preset_classic">Clásica</string>
+    <string name="quiz_preset_expert">Experto</string>
+    <string name="quiz_add_round">Añadir ronda</string>
+    <plurals name="quiz_rounds_count">
+        <item quantity="one">%d ronda</item>
+        <item quantity="other">%d rondas</item>
+    </plurals>
+    <plurals name="quiz_songs">
+        <item quantity="one">%d canción</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
+    <plurals name="quiz_songs_per_team">
+        <item quantity="one">%d canción por equipo</item>
+        <item quantity="other">%d canciones por equipo</item>
+    </plurals>
+    <string name="quiz_play">¡A jugar!</string>
+    <string name="quiz_snippet">Fragmento</string>
+    <string name="quiz_slowmo">Cámara lenta</string>
+    <string name="quiz_year">El año</string>
+    <string name="quiz_snippet_rules">Suenan unos segundos de la canción. Gritad el título y el artista: cuanto antes lo digáis, más puntos. Volver a escucharla cuesta puntos.</string>
+    <string name="quiz_slowmo_rules">La canción empieza muy lenta y se va acelerando poco a poco hasta sonar normal. Cuanto más lenta vaya cuando lo digáis, más puntos.</string>
+    <string name="quiz_year_rules">Suena la canción: ¿de qué año es? Cuanto más os acerquéis, más puntos.</string>
+    <string name="quiz_easy">Fácil</string>
+    <string name="quiz_normal">Normal</string>
+    <string name="quiz_hard">Difícil</string>
+    <string name="quiz_expert">Experto</string>
+    <string name="quiz_pos_start">Inicio</string>
+    <string name="quiz_pos_middle">Medio</string>
+    <string name="quiz_pos_end">Final</string>
+    <string name="quiz_pos_random">Al azar</string>
+    <string name="quiz_year_choices">Cuatro opciones</string>
+    <string name="quiz_year_decade">Con la década</string>
+    <string name="quiz_year_free">Sin ayuda</string>
+    <string name="quiz_year_choices_desc">Elige el año entre cuatro. 10 puntos si aciertas.</string>
+    <string name="quiz_year_decade_desc">Se muestra «198X»: elige la última cifra. 15 si es exacto, 10 a un año, 5 a dos.</string>
+    <string name="quiz_year_free_desc">Cualquier año. 20 exacto, 15 a uno, 10 a dos, 5 a cinco o menos.</string>
+    <string name="quiz_tape">Efecto cinta</string>
+    <string name="quiz_tape_short">cinta</string>
+    <string name="quiz_tape_desc">El tono baja con la velocidad, como una cinta que va lenta. Más difícil y más divertido.</string>
+    <string name="quiz_songs_label">Canciones</string>
+    <string name="quiz_songs_per_team_label">Canciones por equipo</string>
+    <string name="quiz_difficulty">Dificultad</string>
+    <string name="quiz_position">Parte de la canción</string>
+    <string name="quiz_year_mode">Cómo se pregunta</string>
+    <string name="quiz_snippet_detail">%1$d s de música · %2$d s para responder</string>
+    <string name="quiz_slowmo_detail">Empieza a %1$s · velocidad normal a los %2$d s</string>
+    <string name="quiz_not_enough">Esta partida necesita %1$d canciones y solo %2$d cumplen los filtros</string>
+    <string name="quiz_load_failed">La canción no cargaba: va otra</string>
+    <string name="quiz_no_spares">No quedan canciones de reserva</string>
+    <string name="quiz_round_n">Ronda %1$d de %2$d</string>
+    <string name="quiz_song_n">Canción %1$d de %2$d</string>
+    <string name="quiz_start_round">Empezar ronda</string>
+    <string name="quiz_turn_of">Turno de %s</string>
+    <string name="quiz_everyone">¡Todos atentos!</string>
+    <string name="quiz_listen">Escuchar</string>
+    <string name="quiz_other_song">Otra canción</string>
+    <string name="quiz_speed">velocidad</string>
+    <string name="quiz_seconds">segundos</string>
+    <string name="quiz_worth">Vale %d puntos</string>
+    <string name="quiz_i_know">¡Me la sé!</string>
+    <string name="quiz_say_it">¡Dilo en voz alta!</string>
+    <string name="quiz_show_answer">Ver la respuesta</string>
+    <string name="quiz_play_more">Otra vez</string>
+    <string name="quiz_give_up">Me rindo</string>
+    <string name="quiz_which_year">¿De qué año es?</string>
+    <string name="quiz_guesses_progress">Han respondido %1$d de %2$d equipos</string>
+    <string name="quiz_confirm">Esa es mi respuesta</string>
+    <string name="quiz_who_got_it">¿Quién lo ha acertado?</string>
+    <string name="quiz_title_pts">Título · %d pts</string>
+    <string name="quiz_artist_pts">Artista · %d pts</string>
+    <string name="quiz_next">Siguiente</string>
+    <string name="quiz_round_over">Fin de la ronda %d</string>
+    <string name="quiz_next_round">Siguiente ronda</string>
+    <string name="quiz_winner">¡Gana %s!</string>
+    <string name="quiz_tie">¡Empate entre %s!</string>
+    <string name="quiz_final_standings">Resultados finales</string>
+    <string name="quiz_play_again">Jugar otra vez</string>
+    <string name="quiz_back_to_setup">Volver a la preparación</string>
+    <string name="quiz_quit_title">¿Salir de la partida?</string>
+    <string name="quiz_quit_text">Puedes terminarla ahora y ver quién ha ganado, o descartarla.</string>
+    <string name="quiz_finish_now">Ver resultados</string>
+    <string name="quiz_discard">Descartar</string>
+    <string-array name="quiz_team_names">
+        <item>Zorros</item>
+        <item>Pulpos</item>
+        <item>Dinos</item>
+        <item>Abejas</item>
+        <item>Unicornios</item>
+        <item>Ranas</item>
+    </string-array>
 </resources>

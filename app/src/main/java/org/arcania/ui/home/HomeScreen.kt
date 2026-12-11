@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -217,6 +218,7 @@ fun HomeScreen(contentPadding: PaddingValues) {
                                 style = MaterialTheme.typography.headlineLarge,
                             )
                         }
+                        IconButton(onClick = nav::openGame) { Icon(Icons.Rounded.SportsEsports, stringResource(R.string.quiz_title)) }
                         IconButton(onClick = nav::openSettings) { Icon(Icons.Rounded.Settings, null) }
                     }
                     Spacer(Modifier.height(12.dp))

@@ -67,6 +67,7 @@ interface NavActions {
     fun openGenre(genre: String)
     fun openSettings()
     fun openRadio()
+    fun openGame()
     fun openPodcast(id: Long)
     fun back()
 }

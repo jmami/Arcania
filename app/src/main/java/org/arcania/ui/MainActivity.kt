@@ -84,6 +84,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import org.arcania.R
@@ -121,6 +122,7 @@ import kotlin.reflect.KClass
 @Serializable data class GenreRoute(val genre: String)
 @Serializable data object PodcastsRoute
 @Serializable data class PodcastRoute(val id: Long)
+@Serializable data object GameRoute
 
 private data class TopLevel(val route: Any, val type: KClass<*>, val icon: ImageVector, val label: Int)
 
@@ -227,6 +229,8 @@ private fun MainContent(openPlayerRequest: Int) {
     // A selection belongs to the list it was made in: drop it on navigation.
     val backEntry by nav.currentBackStackEntryAsState()
     LaunchedEffect(backEntry?.id, expanded) { selection.clear() }
+    // The quiz takes the whole screen: no tabs or mini player under it.
+    val inGame = backEntry?.destination?.hasRoute(GameRoute::class) == true
     androidx.activity.compose.BackHandler(enabled = selection.active && !expanded) { selection.clear() }
     CompositionLocalProvider(
         LocalNavActions provides actions,
@@ -267,7 +271,7 @@ private fun MainContent(openPlayerRequest: Int) {
                             }
                             if (selection.active) {
                                 org.arcania.ui.components.SelectionActionBar(selection)
-                            } else {
+                            } else if (!inGame) {
                                 AnimatedVisibility(
                                     visible = playerState.hasMedia,
                                     enter = slideInVertically { it } + fadeIn(),
@@ -298,6 +302,7 @@ private fun MainContent(openPlayerRequest: Int) {
                         }
                         composable<GenreRoute> { org.arcania.ui.detail.GenreSongsScreen(it.toRoute<GenreRoute>().genre, content) }
                         composable<PodcastsRoute> { org.arcania.ui.podcast.PodcastsScreen(content) }
+                        composable<GameRoute> { org.arcania.game.GameScreen(content) }
                         composable<PodcastRoute> { org.arcania.ui.podcast.PodcastScreen(it.toRoute<PodcastRoute>().id, content) }
                     }
                 }
@@ -458,6 +463,7 @@ private class NavActionsImpl(private val nav: NavHostController) : NavActions {
     override fun openGenre(genre: String) = nav.navigate(GenreRoute(genre))
     override fun openSettings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
     override fun openRadio() = nav.navigate(RadioRoute) { launchSingleTop = true }
+    override fun openGame() = nav.navigate(GameRoute) { launchSingleTop = true }
     override fun openPodcast(id: Long) = nav.navigate(PodcastRoute(id))
     override fun back() { nav.popBackStack() }
 }

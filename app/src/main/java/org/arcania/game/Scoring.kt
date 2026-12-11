@@ -1,0 +1,130 @@
+package org.arcania.game
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/** Timings and points of every challenge. Pure functions, unit-tested. */
+object Scoring {
+    const val TITLE_POINTS = 10
+    const val ARTIST_POINTS = 5
+
+    /** Multiplier left when the time is up: a late answer still earns something. */
+    const val MIN_MULTIPLIER = 0.3f
+
+    /** Each "play more" of a snippet keeps this share of the points. */
+    const val EXTENSION_PENALTY = 0.75f
+
+    // ---------------------------------------------------------------- snippet
+
+    fun snippetMs(d: Difficulty): Long = when (d) {
+        Difficulty.EASY -> 10_000
+        Difficulty.NORMAL -> 5_000
+        Difficulty.HARD -> 2_000
+        Difficulty.EXPERT -> 1_000
+    }
+
+    /** Time to answer once the snippet is over. */
+    fun answerMs(d: Difficulty): Long = when (d) {
+        Difficulty.EASY -> 30_000
+        Difficulty.NORMAL -> 20_000
+        Difficulty.HARD -> 15_000
+        Difficulty.EXPERT -> 10_000
+    }
+
+    /** Where the snippet starts, for a song of [durationMs]. [random] in 0..1 is used for RANDOM. */
+    fun snippetStartMs(position: SnippetPosition, durationMs: Long, lengthMs: Long, random: Float): Long {
+        val latest = (durationMs - lengthMs - 1_000).coerceAtLeast(0)
+        val start = when (position) {
+            SnippetPosition.START -> 0L
+            SnippetPosition.MIDDLE -> (durationMs * 0.45).toLong()
+            // Clear of the fade-out most songs end with.
+            SnippetPosition.END -> durationMs - lengthMs - (durationMs * 0.08).toLong().coerceIn(8_000, 20_000)
+            SnippetPosition.RANDOM -> (durationMs * (0.1f + 0.7f * random)).toLong()
+        }
+        return start.coerceIn(0, latest)
+    }
+
+    /**
+     * Share of the points still on offer [elapsedMs] after the snippet started:
+     * 1 at the start, falling to [MIN_MULTIPLIER] when the time to answer is up,
+     * and cut by [EXTENSION_PENALTY] for every extra listen.
+     */
+    fun snippetMultiplier(elapsedMs: Long, windowMs: Long, extensions: Int): Float {
+        val progress = (elapsedMs.toFloat() / windowMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val timeShare = 1f - (1f - MIN_MULTIPLIER) * progress
+        return timeShare * EXTENSION_PENALTY.pow(extensions)
+    }
+
+    // ---------------------------------------------------------------- slow motion
+
+    fun slowmoStartSpeed(d: Difficulty): Float = when (d) {
+        Difficulty.EASY -> 0.6f
+        Difficulty.NORMAL -> 0.45f
+        Difficulty.HARD -> 0.3f
+        Difficulty.EXPERT -> 0.2f
+    }
+
+    /** How long the speed takes to reach normal. */
+    fun slowmoRampMs(d: Difficulty): Long = when (d) {
+        Difficulty.EASY -> 20_000
+        Difficulty.NORMAL -> 30_000
+        Difficulty.HARD -> 40_000
+        Difficulty.EXPERT -> 45_000
+    }
+
+    /** Extra time at normal speed before the answer is revealed. */
+    const val SLOWMO_TAIL_MS = 15_000L
+
+    fun slowmoSpeed(elapsedMs: Long, d: Difficulty): Float {
+        val start = slowmoStartSpeed(d)
+        val progress = (elapsedMs.toFloat() / slowmoRampMs(d)).coerceIn(0f, 1f)
+        return start + (1f - start) * progress
+    }
+
+    /** 1 at the slowest, 0.5 at normal speed, [MIN_MULTIPLIER] at the end of the tail. */
+    fun slowmoMultiplier(elapsedMs: Long, d: Difficulty): Float {
+        val ramp = slowmoRampMs(d)
+        return if (elapsedMs <= ramp) {
+            1f - 0.5f * (elapsedMs.toFloat() / ramp).coerceIn(0f, 1f)
+        } else {
+            val tail = ((elapsedMs - ramp).toFloat() / SLOWMO_TAIL_MS).coerceIn(0f, 1f)
+            0.5f - (0.5f - MIN_MULTIPLIER) * tail
+        }
+    }
+
+    // ---------------------------------------------------------------- year
+
+    /** Points for guessing [guess] when the song is from [actual]. */
+    fun yearPoints(mode: YearMode, guess: Int, actual: Int): Int {
+        val off = abs(guess - actual)
+        return when (mode) {
+            YearMode.CHOICES -> if (off == 0) 10 else 0
+            YearMode.DECADE_HINT -> when (off) { 0 -> 15; 1 -> 10; 2 -> 5; else -> 0 }
+            YearMode.FREE -> when (off) { 0 -> 20; 1 -> 15; 2 -> 10; in 3..5 -> 5; else -> 0 }
+        }
+    }
+
+    /** Four years in order, [actual] among them, none after [maxYear]. */
+    fun yearChoices(actual: Int, maxYear: Int, random: Random = Random): List<Int> {
+        val picks = linkedSetOf(actual)
+        // Spread the decoys: one close, two further away, either side of the real year.
+        val bands = listOf(1..3, 4..8, 9..15)
+        var guard = 0
+        while (picks.size < 4 && guard++ < 100) {
+            val band = bands[(picks.size - 1).coerceAtMost(bands.lastIndex)]
+            val offset = band.random(random) * (if (random.nextBoolean()) 1 else -1)
+            val year = actual + offset
+            if (year <= maxYear && year >= 1900) picks += year
+        }
+        var fill = 1
+        while (picks.size < 4) { picks += actual - fill++ }
+        return picks.sorted()
+    }
+
+    // ---------------------------------------------------------------- general
+
+    fun points(base: Int, multiplier: Float): Int = (base * multiplier).roundToInt()
+
+    private fun Float.pow(n: Int): Float { var r = 1f; repeat(n) { r *= this }; return r }
+}

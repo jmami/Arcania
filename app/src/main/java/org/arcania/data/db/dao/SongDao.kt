@@ -81,6 +81,45 @@ interface SongDao {
     @Query("SELECT genre, COUNT(*) AS count FROM songs s WHERE genre IS NOT NULL AND genre != '' AND $SONG_FILTER GROUP BY genre ORDER BY count DESC LIMIT :limit")
     fun genres(allFolders: Boolean, folders: Collection<String>, offline: Boolean, limit: Int): Flow<List<GenreCount>>
 
+    /**
+     * Songs for the music quiz: dated, long enough to take snippets from, within the chosen
+     * libraries, decades and genres. With [known], played and starred songs come first.
+     */
+    @Query(
+        "SELECT * FROM songs s WHERE s.year > 0 AND s.duration >= 60 " +
+            "AND (:allFolders OR s.folderId IN (:folders)) " +
+            "AND (:anyDecade OR (s.year / 10) * 10 IN (:decades)) " +
+            "AND (:anyGenre OR s.genre IN (:genres)) " +
+            "AND (:starredOnly = 0 OR s.starred) " +
+            "AND s.id NOT IN (:exclude) AND $MIXABLE " +
+            "ORDER BY CASE WHEN :known AND (s.starred OR s.playCount > 0) THEN 0 ELSE 1 END, RANDOM() LIMIT :limit"
+    )
+    suspend fun quizPool(
+        allFolders: Boolean, folders: Collection<String>,
+        anyDecade: Boolean, decades: Collection<Int>,
+        anyGenre: Boolean, genres: Collection<String>,
+        starredOnly: Boolean, known: Boolean, exclude: Collection<String>, limit: Int,
+    ): List<SongEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM songs s WHERE s.year > 0 AND s.duration >= 60 " +
+            "AND (:allFolders OR s.folderId IN (:folders)) " +
+            "AND (:anyDecade OR (s.year / 10) * 10 IN (:decades)) " +
+            "AND (:anyGenre OR s.genre IN (:genres)) " +
+            "AND (:starredOnly = 0 OR s.starred) AND $MIXABLE"
+    )
+    suspend fun quizPoolSize(
+        allFolders: Boolean, folders: Collection<String>,
+        anyDecade: Boolean, decades: Collection<Int>,
+        anyGenre: Boolean, genres: Collection<String>, starredOnly: Boolean,
+    ): Int
+
+    @Query("SELECT (year / 10) * 10 AS decade, COUNT(*) AS count FROM songs s WHERE year > 0 AND (:allFolders OR s.folderId IN (:folders)) GROUP BY decade ORDER BY decade")
+    suspend fun quizDecades(allFolders: Boolean, folders: Collection<String>): List<YearBucket>
+
+    @Query("SELECT genre, COUNT(*) AS count FROM songs s WHERE genre IS NOT NULL AND genre != '' AND (:allFolders OR s.folderId IN (:folders)) GROUP BY genre ORDER BY count DESC LIMIT :limit")
+    suspend fun quizGenres(allFolders: Boolean, folders: Collection<String>, limit: Int): List<GenreCount>
+
     @Query("UPDATE songs SET played = :time, playCount = playCount + 1 WHERE id = :id")
     suspend fun markPlayed(id: String, time: Long)
 

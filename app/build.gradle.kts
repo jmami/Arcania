@@ -92,4 +92,5 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.newpipe.extractor)
     coreLibraryDesugaring(libs.android.desugar)
+    testImplementation(libs.junit)
 }

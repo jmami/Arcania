@@ -1,0 +1,106 @@
+package org.arcania.game
+
+import kotlinx.serialization.Serializable
+
+/*
+ * Music quiz: configuration. Everything here is plain data, saved as JSON so the
+ * last setup is there next time.
+ */
+
+/** The kinds of challenge a round can use. */
+@Serializable
+enum class Challenge { SNIPPET, SLOWMO, YEAR }
+
+/** Where a snippet is taken from. */
+@Serializable
+enum class SnippetPosition { START, MIDDLE, END, RANDOM }
+
+@Serializable
+enum class Difficulty { EASY, NORMAL, HARD, EXPERT }
+
+/** How the year is asked: four options, the decade as a hint ("198X"), or no help. */
+@Serializable
+enum class YearMode { CHOICES, DECADE_HINT, FREE }
+
+/**
+ * TURNS: each song goes to one team, in rotation.
+ * OPEN: every team listens at once and whoever gets it first scores.
+ */
+@Serializable
+enum class TurnMode { TURNS, OPEN }
+
+@Serializable
+data class Team(val name: String, val emoji: String, val color: Long)
+
+@Serializable
+data class RoundConfig(
+    val challenge: Challenge,
+    /** Songs per team in [TurnMode.TURNS], songs in total in [TurnMode.OPEN]. */
+    val songs: Int = 3,
+    val difficulty: Difficulty = Difficulty.NORMAL,
+    val position: SnippetPosition = SnippetPosition.RANDOM,
+    val yearMode: YearMode = YearMode.DECADE_HINT,
+    /** Slow motion like a slowed-down tape (pitch drops too) rather than time-stretched. */
+    val tape: Boolean = true,
+)
+
+@Serializable
+data class SongFilter(
+    /** Library (music folder) ids; empty = every library. */
+    val folders: Set<String> = emptySet(),
+    /** Decades as their first year (1980); empty = any. */
+    val decades: Set<Int> = emptySet(),
+    /** Genres; empty = any. */
+    val genres: Set<String> = emptySet(),
+    val starredOnly: Boolean = false,
+    /** Prefer songs already played or starred, so they are more likely to be known. */
+    val knownFirst: Boolean = true,
+)
+
+@Serializable
+data class GameConfig(
+    val teams: List<Team> = DEFAULT_TEAMS.take(2),
+    val turnMode: TurnMode = TurnMode.TURNS,
+    val filter: SongFilter = SongFilter(),
+    val rounds: List<RoundConfig> = Presets.CLASSIC,
+) {
+    /** Songs a round needs. */
+    fun songsIn(round: RoundConfig): Int =
+        if (turnMode == TurnMode.TURNS) round.songs * teams.size.coerceAtLeast(1) else round.songs
+
+    val totalSongs: Int get() = rounds.sumOf { songsIn(it) }
+}
+
+val TEAM_COLORS = listOf(
+    0xFFF472B6, 0xFF60A5FA, 0xFF34D399, 0xFFF59E0B, 0xFFA78BFA, 0xFFF87171,
+)
+
+val TEAM_EMOJIS = listOf("🦊", "🐙", "🦖", "🐝", "🦄", "🐸", "🐼", "🦉", "🐯", "🐧", "🤘", "🎸")
+
+val DEFAULT_TEAMS = listOf(
+    Team("Zorros", "🦊", TEAM_COLORS[0]),
+    Team("Pulpos", "🐙", TEAM_COLORS[1]),
+    Team("Dinos", "🦖", TEAM_COLORS[2]),
+    Team("Abejas", "🐝", TEAM_COLORS[3]),
+    Team("Unicornios", "🦄", TEAM_COLORS[4]),
+    Team("Ranas", "🐸", TEAM_COLORS[5]),
+)
+
+object Presets {
+    val CLASSIC = listOf(
+        RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.NORMAL, position = SnippetPosition.START),
+        RoundConfig(Challenge.YEAR, songs = 2, yearMode = YearMode.DECADE_HINT),
+        RoundConfig(Challenge.SLOWMO, songs = 2, difficulty = Difficulty.NORMAL),
+        RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.HARD, position = SnippetPosition.RANDOM),
+    )
+    val QUICK = listOf(
+        RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.EASY, position = SnippetPosition.START),
+        RoundConfig(Challenge.YEAR, songs = 1, yearMode = YearMode.CHOICES),
+    )
+    val EXPERT = listOf(
+        RoundConfig(Challenge.SNIPPET, songs = 3, difficulty = Difficulty.EXPERT, position = SnippetPosition.RANDOM),
+        RoundConfig(Challenge.SLOWMO, songs = 2, difficulty = Difficulty.EXPERT),
+        RoundConfig(Challenge.YEAR, songs = 3, yearMode = YearMode.FREE),
+        RoundConfig(Challenge.SNIPPET, songs = 2, difficulty = Difficulty.EXPERT, position = SnippetPosition.END),
+    )
+}
