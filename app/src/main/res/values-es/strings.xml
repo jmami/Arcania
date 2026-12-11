@@ -524,6 +524,13 @@
     <string name="quiz_steal_nobody">Nadie se lleva la carta</string>
     <string name="quiz_year_short">Año</string>
     <string name="quiz_snippet_over">Se acabó el fragmento. «Otra vez» lo repite más largo, por menos puntos.</string>
+    <string name="quiz_snippet_times">Tiempos de cada nivel</string>
+    <string name="quiz_snippet_times_desc">Segundos de música y para responder en cada dificultad, para todas las rondas de fragmento.</string>
+    <string name="quiz_snippet_music">Música</string>
+    <string name="quiz_answer_window">Para responder</string>
+    <string name="quiz_snippet_times_reset">Volver a los valores por defecto</string>
+    <string name="quiz_year_invalid">Entre 1900 y %d</string>
+    <string name="quiz_delete_digit">Borrar la última cifra</string>
     <string-array name="quiz_team_names">
         <item>Zorros</item>
         <item>Pulpos</item>

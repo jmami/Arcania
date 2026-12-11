@@ -108,6 +108,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.key
 import org.arcania.R
 import org.arcania.ui.components.CoverArt
 import java.util.Calendar
@@ -1159,88 +1162,189 @@ private fun Pulse(active: Boolean, color: Color) {
 @Composable
 private fun YearQuestion(vm: GameViewModel, state: GameState, q: QuestionUi) {
     val team = state.answering.firstOrNull { it !in q.yearGuesses } ?: return
+    // A fresh entry for each team that guesses.
+    key(team) { YearEntry(vm, state, q, team) }
+}
+
+/**
+ * One team's year guess: the question and what has been entered on one side, big buttons on
+ * the other (side by side when the screen is wide, stacked when it is tall).
+ */
+@Composable
+private fun YearEntry(vm: GameViewModel, state: GameState, q: QuestionUi, team: Int) {
     val t = state.config.teams[team]
     val actual = state.song.year ?: 2000
     val mode = state.roundConfig.yearMode
-    CardColumn {
-        Text(t.emoji, fontSize = 56.sp)
+    val now = Calendar.getInstance().get(Calendar.YEAR)
+    val decade = actual / 10 * 10
+    val accent = state.roundConfig.challenge.colors[0]
+    // Decade hint: the last digit; free: up to four digits.
+    var digits by remember { mutableStateOf("") }
+    val year = when (mode) {
+        YearMode.DECADE_HINT -> digits.toIntOrNull()?.let { decade + it }
+        YearMode.FREE -> digits.takeIf { it.length == 4 }?.toInt()
+        YearMode.CHOICES -> null
+    }
+    val valid = year != null && year in 1900..now
+    var paused by remember { mutableStateOf(false) }
+    val wide = LocalWide.current
+
+    @Composable fun info() {
+        Text(t.emoji, fontSize = if (wide) 44.sp else 56.sp)
         Text(
             if (state.team == null) stringResource(R.string.quiz_turn_of, t.name) else stringResource(R.string.quiz_which_year),
             style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(t.color), textAlign = TextAlign.Center,
         )
-        if (q.loading) CircularProgressIndicator(Modifier.padding(16.dp))
-        Spacer(Modifier.height(20.dp))
-        when (mode) {
-            YearMode.CHOICES -> {
-                q.yearChoices.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                        row.forEach { y ->
-                            FilledTonalButton(onClick = { vm.guessYear(team, y) }, modifier = Modifier.weight(1f).height(72.dp)) {
-                                Text("$y", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            }
+        if (q.loading) CircularProgressIndicator(Modifier.padding(12.dp))
+        if (mode != YearMode.CHOICES) {
+            Spacer(Modifier.height(12.dp))
+            // The year as it is being typed: known digits solid, missing ones as gaps.
+            val shown = when (mode) {
+                YearMode.DECADE_HINT -> "${decade / 10}" + (digits.ifEmpty { "_" })
+                else -> digits.padEnd(4, '_')
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.forEachIndexed { i, c ->
+                    val hint = mode == YearMode.DECADE_HINT && i < 3
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (c == '_') MaterialTheme.colorScheme.surfaceContainerHigh else if (hint) accent.copy(alpha = 0.25f) else accent.copy(alpha = 0.55f),
+                        modifier = Modifier.size(width = 60.dp, height = 80.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(if (c == '_') "" else "$c", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Black)
                         }
                     }
                 }
             }
-            YearMode.DECADE_HINT -> {
-                val decade = actual / 10 * 10
-                Text("${decade / 10}X", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black, color = state.roundConfig.challenge.colors[0])
-                Spacer(Modifier.height(16.dp))
-                // Tap the last digit.
-                (0..9).chunked(5).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                        row.forEach { d ->
-                            FilledTonalButton(
-                                onClick = { vm.guessYear(team, decade + d) },
-                                enabled = decade + d <= Calendar.getInstance().get(Calendar.YEAR),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                                modifier = Modifier.weight(1f).aspectRatio(1f),
-                            ) { Text("$d", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
-                        }
-                    }
-                }
+            if (year != null && !valid) {
+                Text(stringResource(R.string.quiz_year_invalid, now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
             }
-            YearMode.FREE -> FreeYearPicker { vm.guessYear(team, it) }
         }
         if (state.answering.size > 1) {
             Text(
                 stringResource(R.string.quiz_guesses_progress, q.yearGuesses.size, state.answering.size),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
-        Spacer(Modifier.height(16.dp))
-        Row {
-            IconButton(onClick = vm::togglePlayback) { Icon(Icons.Rounded.Pause, null) }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { paused = !paused; vm.togglePlayback() }) {
+                Icon(if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null)
+            }
             TextButton(onClick = vm::replaceSong) { Text(stringResource(R.string.quiz_other_song)) }
+        }
+    }
+
+    @Composable fun buttons(fill: Boolean) {
+        when (mode) {
+            YearMode.CHOICES -> YearChoices(q.yearChoices, fill) { vm.guessYear(team, it) }
+            else -> YearKeypad(
+                fill = fill,
+                digitEnabled = { d ->
+                    if (mode == YearMode.DECADE_HINT) decade + d <= now
+                    else digits.length < 4
+                },
+                deleteEnabled = digits.isNotEmpty(),
+                okEnabled = valid,
+                onDigit = { d -> digits = if (mode == YearMode.DECADE_HINT) "$d" else digits + d },
+                onDelete = { digits = digits.dropLast(1) },
+                onOk = { year?.let { vm.guessYear(team, it) } },
+            )
+        }
+    }
+
+    if (wide) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) { info() }
+            Column(Modifier.weight(1f).fillMaxHeight()) { buttons(fill = true) }
+        }
+    } else {
+        CardColumn {
+            info()
+            Spacer(Modifier.height(16.dp))
+            buttons(fill = false)
         }
     }
 }
 
+/** The year options, big and well apart so nobody taps the wrong one. */
 @Composable
-private fun FreeYearPicker(onPick: (Int) -> Unit) {
-    val now = Calendar.getInstance().get(Calendar.YEAR)
-    var year by remember { mutableIntStateOf(1990.coerceAtMost(now)) }
-    Text("$year", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
-    Slider(
-        value = year.toFloat(),
-        onValueChange = { year = it.toInt() },
-        valueRange = 1950f..now.toFloat(),
-        steps = 0,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(-10, -1, 1, 10).forEach { step ->
-            FilledTonalButton(onClick = { year = (year + step).coerceIn(1900, now) }) {
-                Text(if (step > 0) "+$step" else "$step", fontWeight = FontWeight.Bold)
+private fun YearChoices(choices: List<Int>, fill: Boolean, onPick: (Int) -> Unit) {
+    Column(
+        if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        choices.chunked(2).forEach { row ->
+            Row(
+                (if (fill) Modifier.weight(1f) else Modifier.height(96.dp)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                row.forEach { y ->
+                    FilledTonalButton(
+                        onClick = { onPick(y) },
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { Text("$y", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+                }
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    Button(onClick = { onPick(year) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-        Text(stringResource(R.string.quiz_confirm), style = MaterialTheme.typography.titleMedium)
+}
+
+/** A phone-style keypad: 1–9, then delete, 0 and OK. With [fill] it takes all the height it is given. */
+@Composable
+private fun YearKeypad(
+    fill: Boolean,
+    digitEnabled: (Int) -> Boolean,
+    deleteEnabled: Boolean,
+    okEnabled: Boolean,
+    onDigit: (Int) -> Unit,
+    onDelete: () -> Unit,
+    onOk: () -> Unit,
+) {
+    val view = LocalView.current
+    val rows = listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9), listOf(DELETE_KEY, 0, OK_KEY))
+    Column(
+        if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        rows.forEach { row ->
+            Row(
+                (if (fill) Modifier.weight(1f) else Modifier.height(68.dp)).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                row.forEach { key ->
+                    val m = Modifier.weight(1f).fillMaxHeight()
+                    val shape = RoundedCornerShape(18.dp)
+                    when (key) {
+                        DELETE_KEY -> FilledTonalButton(onClick = onDelete, enabled = deleteEnabled, shape = shape, modifier = m) {
+                            Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.quiz_delete_digit))
+                        }
+                        OK_KEY -> Button(onClick = { view.buzz(Buzz.PRESS); onOk() }, enabled = okEnabled, shape = shape, modifier = m) {
+                            Icon(Icons.Rounded.Check, stringResource(R.string.quiz_confirm))
+                        }
+                        else -> FilledTonalButton(
+                            onClick = { onDigit(key) },
+                            enabled = digitEnabled(key),
+                            shape = shape,
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            modifier = m,
+                        ) { Text("$key", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
     }
 }
+
+private const val DELETE_KEY = -1
+private const val OK_KEY = -2
 
 @Composable
 private fun SongReveal(state: GameState) {

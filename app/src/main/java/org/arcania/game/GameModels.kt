@@ -96,6 +96,8 @@ data class GameConfig(
     val rounds: List<RoundConfig> = Presets.CLASSIC,
     /** Lock the game to landscape: the phone lies on the table between the teams. */
     val landscape: Boolean = false,
+    /** Snippet rounds: seconds of music and to answer at each difficulty. */
+    val snippetTimes: SnippetTimes = SnippetTimes(),
 ) {
     /** Whether the others may steal the current team's song in [round]. */
     fun stealsSnippets(round: RoundConfig): Boolean =
@@ -113,6 +115,23 @@ data class GameConfig(
 
     /** Every song of the game, including each team's first timeline card. */
     val totalSongs: Int get() = rounds.sumOf { songsIn(it) } + if (hasTimeline) teams.size else 0
+}
+
+/** Snippet seconds per difficulty, in [Difficulty] order: the music, then the time to answer. */
+@Serializable
+data class SnippetTimes(
+    val music: List<Int> = listOf(10, 5, 2, 1),
+    val answer: List<Int> = listOf(30, 20, 15, 10),
+) {
+    fun musicMs(d: Difficulty): Long = music.getOrElse(d.ordinal) { DEFAULT.music[d.ordinal] } * 1000L
+    fun answerMs(d: Difficulty): Long = answer.getOrElse(d.ordinal) { DEFAULT.answer[d.ordinal] } * 1000L
+
+    fun withMusic(d: Difficulty, seconds: Int) = copy(music = List(4) { if (it == d.ordinal) seconds else musicMs(Difficulty.entries[it]).toInt() / 1000 })
+    fun withAnswer(d: Difficulty, seconds: Int) = copy(answer = List(4) { if (it == d.ordinal) seconds else answerMs(Difficulty.entries[it]).toInt() / 1000 })
+
+    companion object {
+        val DEFAULT = SnippetTimes()
+    }
 }
 
 /** Up to four teams: two buzzers on each short side of a phone lying on the table. */

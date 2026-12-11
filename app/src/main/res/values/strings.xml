@@ -525,6 +525,13 @@
     <string name="quiz_steal_nobody">Nobody takes the card</string>
     <string name="quiz_year_short">Year</string>
     <string name="quiz_snippet_over">The snippet is over. “Play again” replays it longer, for fewer points.</string>
+    <string name="quiz_snippet_times">Times of each level</string>
+    <string name="quiz_snippet_times_desc">Seconds of music and to answer at each difficulty, for every snippet round.</string>
+    <string name="quiz_snippet_music">Music</string>
+    <string name="quiz_answer_window">To answer</string>
+    <string name="quiz_snippet_times_reset">Back to the defaults</string>
+    <string name="quiz_year_invalid">Between 1900 and %d</string>
+    <string name="quiz_delete_digit">Delete the last digit</string>
     <string-array name="quiz_team_names">
         <item>Foxes</item>
         <item>Octopuses</item>

@@ -356,7 +356,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         val duration = s.song.duration * 1000L
         var question = QuestionUi()
         startPos = when (r.challenge) {
-            Challenge.SNIPPET -> Scoring.snippetStartMs(r.position, duration, Scoring.snippetMs(r.difficulty), Random.nextFloat())
+            Challenge.SNIPPET -> Scoring.snippetStartMs(r.position, duration, snippetTimes().musicMs(r.difficulty), Random.nextFloat())
             Challenge.SLOWMO, Challenge.YEAR, Challenge.TIMELINE, Challenge.COVER -> (duration * 0.35).toLong()
             Challenge.LYRICS -> {
                 val clue = lyricsCache[s.song.id]?.let { LyricsQuiz.pick(it, s.song.title, r.difficulty) }
@@ -408,12 +408,14 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     private var pausedAt = 0L
     private var pausedTotal = 0L
 
+    private fun snippetTimes() = _game.value?.config?.snippetTimes ?: SnippetTimes.DEFAULT
+
     private fun startClock() { clockStart = System.currentTimeMillis(); pausedTotal = 0 }
     private fun elapsed() = System.currentTimeMillis() - clockStart - pausedTotal
 
     private suspend fun runSnippet(r: RoundConfig) {
-        val length = Scoring.snippetMs(r.difficulty)
-        val answer = Scoring.answerMs(r.difficulty)
+        val length = snippetTimes().musicMs(r.difficulty)
+        val answer = snippetTimes().answerMs(r.difficulty)
         if (!startMusic()) return
         startClock()
         _question.value = QuestionUi(loading = false, snippetPlaying = true, windowMs = length + answer)
@@ -421,7 +423,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     private suspend fun snippetLoop(r: RoundConfig) {
-        val length = Scoring.snippetMs(r.difficulty)
+        val length = snippetTimes().musicMs(r.difficulty)
         while (true) {
             val q = _question.value
             if (q.called) return
@@ -442,7 +444,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         val q = _question.value
         if (q.loading || q.called || q.snippetPlaying) return
         val r = _game.value?.roundConfig ?: return
-        val length = Scoring.snippetMs(r.difficulty)
+        val length = snippetTimes().musicMs(r.difficulty)
         _question.value = q.copy(
             extensions = q.extensions + 1,
             snippetPlaying = true,

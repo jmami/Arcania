@@ -69,3 +69,15 @@ class ScoringTest {
         assertEquals(3, Scoring.points(10, 0.3f))
     }
 }
+
+class SnippetTimesTest {
+    @org.junit.Test fun changesOneLevelOnly() {
+        val t = SnippetTimes.DEFAULT.withMusic(Difficulty.NORMAL, 8).withAnswer(Difficulty.HARD, 25)
+        org.junit.Assert.assertEquals(8_000L, t.musicMs(Difficulty.NORMAL))
+        org.junit.Assert.assertEquals(10_000L, t.musicMs(Difficulty.EASY))
+        org.junit.Assert.assertEquals(25_000L, t.answerMs(Difficulty.HARD))
+        org.junit.Assert.assertEquals(Scoring.snippetMs(Difficulty.EXPERT), t.musicMs(Difficulty.EXPERT))
+        // A broken saved list falls back to the defaults.
+        org.junit.Assert.assertEquals(5_000L, SnippetTimes(music = emptyList()).musicMs(Difficulty.NORMAL))
+    }
+}

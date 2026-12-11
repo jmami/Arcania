@@ -17,20 +17,11 @@ object Scoring {
 
     // ---------------------------------------------------------------- snippet
 
-    fun snippetMs(d: Difficulty): Long = when (d) {
-        Difficulty.EASY -> 10_000
-        Difficulty.NORMAL -> 5_000
-        Difficulty.HARD -> 2_000
-        Difficulty.EXPERT -> 1_000
-    }
+    /** Default snippet length; games can change it in [GameConfig.snippetTimes]. */
+    fun snippetMs(d: Difficulty): Long = SnippetTimes.DEFAULT.musicMs(d)
 
     /** Time to answer once the snippet is over. */
-    fun answerMs(d: Difficulty): Long = when (d) {
-        Difficulty.EASY -> 30_000
-        Difficulty.NORMAL -> 20_000
-        Difficulty.HARD -> 15_000
-        Difficulty.EXPERT -> 10_000
-    }
+    fun answerMs(d: Difficulty): Long = SnippetTimes.DEFAULT.answerMs(d)
 
     /** Where the snippet starts, for a song of [durationMs]. [random] in 0..1 is used for RANDOM. */
     fun snippetStartMs(position: SnippetPosition, durationMs: Long, lengthMs: Long, random: Float): Long {

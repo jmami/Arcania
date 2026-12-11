@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Image
@@ -447,7 +448,12 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
     editing?.let { i ->
         val round = config.rounds.getOrNull(i)
         if (round == null) editing = null
-        else RoundEditor(round, config.turnMode, onChange = { vm.updateRound(i, it) }, onDismiss = { editing = null })
+        else RoundEditor(
+            round, config.turnMode, config.snippetTimes,
+            onChange = { vm.updateRound(i, it) },
+            onTimes = { t -> vm.updateConfig { it.copy(snippetTimes = t) } },
+            onDismiss = { editing = null },
+        )
     }
 }
 
@@ -598,9 +604,18 @@ private fun RoundCard(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (RoundConfig) -> Unit, onDismiss: () -> Unit) {
+private fun RoundEditor(
+    round: RoundConfig,
+    turnMode: TurnMode,
+    times: SnippetTimes,
+    onChange: (RoundConfig) -> Unit,
+    onTimes: (SnippetTimes) -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        // A fixed height: a sheet that follows its content's height bounces up and down when
+        // dragged fully open while the content changes or scrolls.
+        Column(Modifier.fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -662,7 +677,7 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                 }
                 val d = round.difficulty
                 val detail = when (round.challenge) {
-                    Challenge.SNIPPET -> stringResource(R.string.quiz_snippet_detail, Scoring.snippetMs(d) / 1000, Scoring.answerMs(d) / 1000)
+                    Challenge.SNIPPET -> stringResource(R.string.quiz_snippet_detail, times.musicMs(d) / 1000, times.answerMs(d) / 1000)
                     Challenge.SLOWMO -> stringResource(R.string.quiz_slowmo_detail, "×%.2f".format(Scoring.slowmoStartSpeed(d)), Scoring.slowmoRampMs(d) / 1000)
                     Challenge.COVER -> stringResource(
                         R.string.quiz_cover_detail, Scoring.COVER_STEPS.lastIndex - Scoring.coverFirstStep(d), Scoring.coverStepMs(d) / 1000.0,
@@ -684,6 +699,7 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                             FilterChip(selected = round.position == p, onClick = { onChange(round.copy(position = p)) }, label = { Text(p.label()) })
                         }
                     }
+                    SnippetTimesEditor(times, onTimes)
                 }
                 Challenge.SLOWMO -> SwitchRow(stringResource(R.string.quiz_tape), stringResource(R.string.quiz_tape_desc), round.tape) { onChange(round.copy(tape = it)) }
                 Challenge.TIMELINE -> {
@@ -772,6 +788,37 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                 }
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** The seconds of music and to answer at each snippet level; they apply to every snippet round. */
+@Composable
+private fun SnippetTimesEditor(times: SnippetTimes, onChange: (SnippetTimes) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, null, Modifier.padding(end = 6.dp))
+        Text(stringResource(R.string.quiz_snippet_times))
+    }
+    if (!open) return
+    Text(
+        stringResource(R.string.quiz_snippet_times_desc), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp),
+    )
+    Difficulty.entries.forEach { d ->
+        val music = (times.musicMs(d) / 1000).toInt()
+        val answer = (times.answerMs(d) / 1000).toInt()
+        SubLabel(d.label())
+        StepperRow(stringResource(R.string.quiz_snippet_music), stringResource(R.string.quiz_n_seconds, music),
+            onMinus = { onChange(times.withMusic(d, (music - 1).coerceAtLeast(1))) },
+            onPlus = { onChange(times.withMusic(d, (music + 1).coerceAtMost(30))) })
+        StepperRow(stringResource(R.string.quiz_answer_window), stringResource(R.string.quiz_n_seconds, answer),
+            onMinus = { onChange(times.withAnswer(d, (answer - 5).coerceAtLeast(5))) },
+            onPlus = { onChange(times.withAnswer(d, (answer + 5).coerceAtMost(90))) })
+    }
+    if (times != SnippetTimes.DEFAULT) {
+        TextButton(onClick = { onChange(SnippetTimes.DEFAULT) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text(stringResource(R.string.quiz_snippet_times_reset))
         }
     }
 }
