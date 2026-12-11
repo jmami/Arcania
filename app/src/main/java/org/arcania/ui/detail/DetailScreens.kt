@@ -87,7 +87,6 @@ import androidx.core.text.HtmlCompat
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.Switch
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -296,9 +295,9 @@ private fun CollectionActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilledTonalIconButton(
-            onClick = { withSongs { app.instantMix(it, source) } },
+            onClick = { app.instantMix(songs, source) },
             modifier = Modifier.size(44.dp),
-        ) { Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) }
+        ) { org.arcania.ui.components.InstantMixIcon() }
         FilledTonalIconButton(
             onClick = { withSongs { app.player.playNext(it); app.toast(nextMsg) } },
             modifier = Modifier.size(44.dp),

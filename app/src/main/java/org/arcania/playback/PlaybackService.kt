@@ -51,6 +51,9 @@ class PlaybackService : MediaSessionService() {
         private const val TAG = "ArcaniaPlayback"
         const val SEEK_BACK_MS = 10_000L
         const val SEEK_FORWARD_MS = 30_000L
+        /** A podcast loading for this long without progress is reloaded. */
+        const val STALL_TIMEOUT_MS = 20_000L
+        const val MAX_STALL_RETRIES = 3
     }
 
     private var session: MediaSession? = null
@@ -208,6 +211,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        saveEpisodePosition()
         if (!player.playWhenReady || player.mediaItemCount == 0) {
             saveQueue()
             stopSelf()
@@ -216,6 +220,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
+        saveEpisodePosition()
         saveQueue()
         scope.cancel()
         session?.run {
@@ -345,6 +350,7 @@ class PlaybackService : MediaSessionService() {
         tickJob?.cancel()
         tickJob = scope.launch {
             var sinceSave = 0
+            var sinceEpisodeSave = 0
             while (isActive) {
                 delay(1000.milliseconds)
                 if (player.isPlaying) {
@@ -352,7 +358,9 @@ class PlaybackService : MediaSessionService() {
                     maybeScrobble()
                 }
                 if (player.isPlaying && ++sinceSave >= 15) { sinceSave = 0; saveQueue() }
-                if (player.isPlaying && sinceSave % 5 == 0) saveEpisodePosition()
+                // Also while loading or paused: only a changed position is written.
+                trackEpisodePosition()
+                if (++sinceEpisodeSave >= 5) { sinceEpisodeSave = 0; saveEpisodePosition() }
             }
         }
     }
@@ -464,22 +472,39 @@ class PlaybackService : MediaSessionService() {
     private var trackedEpisode: Long? = null
     private var trackedPosition = 0L
     private var trackedDuration = 0L
+    /**
+     * Whether [trackedPosition] can be trusted: false from a transition until the
+     * episode has been moved to its saved position, so an episode left while it
+     * was still loading keeps the position it had instead of being reset to 0.
+     */
+    private var trackedResolved = false
+    private var lastSavedPosition = -1L
 
-    private fun saveEpisodePosition() {
+    /** Notes where the current episode is (cheap, no database write). */
+    private fun trackEpisodePosition() {
         val id = player.currentMediaItem?.episodeId ?: return
-        val pos = player.currentPosition
-        val duration = player.duration.takeIf { it > 0 } ?: 0L
-        trackedEpisode = id
-        trackedPosition = pos
-        trackedDuration = duration
-        scope.launch {
+        if (id != trackedEpisode || !trackedResolved) return
+        trackedPosition = player.currentPosition
+        player.duration.takeIf { it > 0 }?.let { trackedDuration = it }
+    }
+
+    /** Writes the current episode's position (in the app scope, so it outlives the service). */
+    private fun saveEpisodePosition() {
+        trackEpisodePosition()
+        val id = trackedEpisode ?: return
+        if (!trackedResolved || player.currentMediaItem?.episodeId != id) return
+        val pos = trackedPosition
+        val duration = trackedDuration
+        if (pos == lastSavedPosition) return
+        lastSavedPosition = pos
+        container.appScope.launch {
             container.podcasts.saveDuration(id, (duration / 1000).toInt())
             container.podcasts.savePosition(id, pos, duration)
         }
     }
 
     private fun markEpisodePlayed(id: Long) {
-        scope.launch { container.podcasts.setPlayed(listOf(id), true) }
+        container.appScope.launch { container.podcasts.setPlayed(listOf(id), true) }
     }
 
     /**
@@ -491,24 +516,70 @@ class PlaybackService : MediaSessionService() {
         val previous = trackedEpisode
         if (previous != null && previous != item?.episodeId) {
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markEpisodePlayed(previous)
-            else {
+            else if (trackedResolved) {
+                // Left before it even reached its saved position: what is stored stays.
                 val pos = trackedPosition
                 val duration = trackedDuration
-                scope.launch { container.podcasts.savePosition(previous, pos, duration, leaving = true) }
+                container.appScope.launch { container.podcasts.savePosition(previous, pos, duration, leaving = true) }
             }
         }
         val id = item?.episodeId
         trackedEpisode = id
         trackedPosition = 0
         trackedDuration = 0
-        if (id == null || restoring || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        trackedResolved = false
+        lastSavedPosition = -1L
+        stallRetries = 0
+        if (id == null) return
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) { trackedResolved = true; return }
         scope.launch {
-            val e = container.podcasts.episodeNow(id)?.episode ?: return@launch
-            // Still the same item, and it started from the top: jump to the saved position.
-            if (player.currentMediaItem?.episodeId == id && player.currentPosition < 1500 && !e.played && e.positionMs > 3000) {
+            val e = container.podcasts.episodeNow(id)?.episode
+            if (player.currentMediaItem?.episodeId != id || trackedEpisode != id) return@launch
+            // It started from the top (a restored queue too): jump to the saved position.
+            if (e != null && player.currentPosition < 1500 && !e.played && e.positionMs > 3000) {
                 player.seekTo(e.positionMs)
             }
+            trackedResolved = true
+            trackEpisodePosition()
         }
+    }
+
+    // ------------------------------------------------------------------ stall recovery
+
+    /** Reloads of the current item after it got stuck loading or failed. */
+    private var stallRetries = 0
+    private var stallJob: Job? = null
+
+    /**
+     * Podcasts (and YouTube) come from servers that sometimes stop sending data
+     * half-way without closing the connection: the player then spins forever.
+     * When it keeps loading for too long, reload the item from where it was.
+     */
+    private fun watchStall() {
+        val item = player.currentMediaItem
+        val stuck = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady &&
+            item != null && (item.isPodcast || item.isYoutube)
+        if (!stuck) { stallJob?.cancel(); stallJob = null; return }
+        if (stallJob?.isActive == true) return
+        stallJob = scope.launch {
+            delay(STALL_TIMEOUT_MS.milliseconds)
+            if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady && player.currentMediaItem == item) {
+                reloadCurrent()
+            }
+        }
+    }
+
+    /** Opens the current item again at the same position (a fresh connection). */
+    private fun reloadCurrent(): Boolean {
+        if (stallRetries >= MAX_STALL_RETRIES || player.mediaItemCount == 0) return false
+        stallRetries++
+        val position = player.currentPosition
+        val play = player.playWhenReady
+        exo.stop()
+        exo.seekTo(position)
+        exo.prepare()
+        exo.playWhenReady = play
+        return true
     }
 
     /** Notification / lock screen: seek back 10 s and forward 30 s while a podcast plays. */
@@ -607,6 +678,15 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = watchStall()
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int,
+        ) {
+            // A seek while paused or loading is remembered too.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) trackEpisodePosition()
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 if (tickJob?.isActive != true) startTicking()
@@ -618,8 +698,16 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-            // A YouTube audio URL can expire or be revoked mid-play: resolve it again, once.
             val item = player.currentMediaItem ?: return
+            // A podcast whose connection dropped: try again from the same spot, a few times.
+            if (item.isPodcast) {
+                scope.launch {
+                    delay((1000L shl stallRetries.coerceAtMost(3)).milliseconds)
+                    if (player.currentMediaItem == item && player.playerError != null) reloadCurrent()
+                }
+                return
+            }
+            // A YouTube audio URL can expire or be revoked mid-play: resolve it again, once.
             val video = item.mediaId.youtubeVideoId ?: return
             container.youtube.invalidate(video)
             if (youtubeRetried == item.qid) return
@@ -631,7 +719,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) youtubeRetried = null
+            if (playbackState == Player.STATE_READY) { youtubeRetried = null; stallRetries = 0 }
+            watchStall()
             // The last item of the queue played to its end.
             if (playbackState == Player.STATE_ENDED) player.currentMediaItem?.episodeId?.let(::markEpisodePlayed)
         }

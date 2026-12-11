@@ -231,7 +231,10 @@
     <string name="instant_mix">Instant mix</string>
     <string name="instant_mix_desc">Builds a queue of songs like the chosen one. Songs that match more of these criteria come up more often</string>
     <string name="instant_mix_of">Mix: %s</string>
-    <string name="instant_mix_started">Instant mix: %d songs</string>
+    <string name="instant_mix_started">Mix of “%1$s” ready: %2$d songs</string>
+    <string name="instant_mix_generating">Generating mix of “%s”…</string>
+    <string name="instant_mix_cancelled">Mix of “%s” cancelled</string>
+    <string name="instant_mix_cancel">Cancel instant mix</string>
     <string name="mix_by_artist">Artist</string>
     <string name="mix_by_genre">Genre</string>
     <string name="mix_by_year">Year (±3)</string>
@@ -532,6 +535,8 @@
     <string name="quiz_snippet_times_reset">Back to the defaults</string>
     <string name="quiz_year_invalid">Between 1900 and %d</string>
     <string name="quiz_delete_digit">Delete the last digit</string>
+    <string name="quiz_voice_no_language">The voice recogniser lacks %s.</string>
+    <string name="quiz_voice_get_language">Get %s</string>
     <string-array name="quiz_team_names">
         <item>Foxes</item>
         <item>Octopuses</item>

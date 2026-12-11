@@ -230,7 +230,10 @@
     <string name="instant_mix">Mix instantáneo</string>
     <string name="instant_mix_desc">Crea una cola con canciones parecidas a la elegida. Las que cumplen más de estos criterios salen más a menudo</string>
     <string name="instant_mix_of">Mix: %s</string>
-    <string name="instant_mix_started">Mix instantáneo: %d canciones</string>
+    <string name="instant_mix_started">Mix de «%1$s» listo: %2$d canciones</string>
+    <string name="instant_mix_generating">Generando mix de «%s»…</string>
+    <string name="instant_mix_cancelled">Mix de «%s» cancelado</string>
+    <string name="instant_mix_cancel">Cancelar mix instantáneo</string>
     <string name="mix_by_artist">Artista</string>
     <string name="mix_by_genre">Estilo</string>
     <string name="mix_by_year">Año (±3)</string>
@@ -531,6 +534,8 @@
     <string name="quiz_snippet_times_reset">Volver a los valores por defecto</string>
     <string name="quiz_year_invalid">Entre 1900 y %d</string>
     <string name="quiz_delete_digit">Borrar la última cifra</string>
+    <string name="quiz_voice_no_language">Al reconocimiento de voz le falta el %s.</string>
+    <string name="quiz_voice_get_language">Descargar %s</string>
     <string-array name="quiz_team_names">
         <item>Zorros</item>
         <item>Pulpos</item>

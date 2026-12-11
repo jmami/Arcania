@@ -172,22 +172,62 @@ class AppContainer(val context: Context) {
     val messages: SharedFlow<String> = _messages
     fun toast(message: String) { _messages.tryEmit(message) }
 
-    /** Builds an instant mix around [song] and plays it (see [PlayerConnection.playMix]). */
-    fun instantMix(song: org.arcania.data.api.Song) {
-        appScope.launch {
-            val mix = withContext(Dispatchers.IO) { library.instantMix(song, settings.current.instantMix) }
-            player.playMix(song, mix, context.getString(R.string.instant_mix_of, song.title))
-            toast(context.getString(R.string.instant_mix_started, mix.size))
-        }
+    /**
+     * The instant mix being generated, if any: its seed's label (song title, album,
+     * artist, playlist…). Only one runs at a time; the mix buttons show a spinner
+     * while it is set and pressing one again cancels it.
+     */
+    private val _mixInProgress = MutableStateFlow<String?>(null)
+    val mixInProgress: StateFlow<String?> = _mixInProgress
+    private var mixJob: kotlinx.coroutines.Job? = null
+
+    /** Cancels the mix being generated, if any. Returns whether there was one. */
+    fun cancelInstantMix(): Boolean {
+        val job = mixJob?.takeIf { it.isActive } ?: return false
+        val label = _mixInProgress.value
+        job.cancel()
+        mixJob = null
+        _mixInProgress.value = null
+        if (label != null) toast(context.getString(R.string.instant_mix_cancelled, label))
+        return true
     }
 
-    /** Instant mix seeded by every song of a collection (album, artist, playlist…), played after it. */
-    fun instantMix(songs: List<org.arcania.data.api.Song>, title: String) {
-        if (songs.isEmpty()) return
-        appScope.launch {
-            val mix = withContext(Dispatchers.IO) { library.instantMix(songs, settings.current.instantMix) }
-            player.playCollectionMix(songs, mix, context.getString(R.string.instant_mix_of, title))
-            toast(context.getString(R.string.instant_mix_started, mix.size))
+    /**
+     * Runs [build] as the single instant mix in progress; a second request while one
+     * is running cancels it instead of starting another.
+     */
+    private fun runInstantMix(label: String, build: suspend () -> Int?) {
+        if (cancelInstantMix()) return
+        _mixInProgress.value = label
+        toast(context.getString(R.string.instant_mix_generating, label))
+        lateinit var job: kotlinx.coroutines.Job
+        job = appScope.launch {
+            try {
+                val size = build()
+                if (size != null) toast(context.getString(R.string.instant_mix_started, label, size))
+            } finally {
+                if (mixJob === job) { mixJob = null; _mixInProgress.value = null }
+            }
         }
+        mixJob = job
+    }
+
+    /** Builds an instant mix around [song] and plays it (see [PlayerConnection.playMix]). */
+    fun instantMix(song: org.arcania.data.api.Song) = runInstantMix(song.title) {
+        val mix = withContext(Dispatchers.IO) { library.instantMix(song, settings.current.instantMix) }
+        player.playMix(song, mix, context.getString(R.string.instant_mix_of, song.title))
+        mix.size
+    }
+
+    /**
+     * Instant mix seeded by every song of a collection (album, artist, playlist…), played
+     * after it. [songs] may load lazily; loading counts as part of the generation.
+     */
+    fun instantMix(songs: suspend () -> List<org.arcania.data.api.Song>, title: String) = runInstantMix(title) {
+        val seeds = songs()
+        if (seeds.isEmpty()) return@runInstantMix null
+        val mix = withContext(Dispatchers.IO) { library.instantMix(seeds, settings.current.instantMix) }
+        player.playCollectionMix(seeds, mix, context.getString(R.string.instant_mix_of, title))
+        mix.size
     }
 }

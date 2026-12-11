@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -222,7 +221,7 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, modifier: Modifier = Mo
                     if (state.isBuffering) CircularProgressIndicator(Modifier.size(40.dp), strokeWidth = 2.dp)
                     IconButton(onClick = player::togglePlay) {
                         Icon(
-                            if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            if (state.playWhenReady) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             stringResource(R.string.play), Modifier.size(30.dp),
                         )
                     }
@@ -359,7 +358,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 else if (!music) Spacer(Modifier.size(48.dp))
                 else {
                     IconButton(onClick = { app.instantMix(song) }) {
-                        Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix), tint = onDark)
+                        org.arcania.ui.components.InstantMixIcon(onDark)
                     }
                     IconButton(onClick = { menu.open(song) }) { Icon(Icons.Rounded.MoreVert, null, tint = onDark) }
                 }
@@ -451,7 +450,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 IconButton(onClick = player::seekBack, modifier = Modifier.size(skip)) {
                     Icon(Icons.Rounded.Replay10, stringResource(R.string.seek_back_10), tint = onDark, modifier = Modifier.size(skipIcon))
                 }
-                PlayPauseButton(state.isPlaying, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
+                PlayPauseButton(state.playWhenReady, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
                 IconButton(onClick = player::seekForward, modifier = Modifier.size(skip)) {
                     Icon(Icons.Rounded.Forward30, stringResource(R.string.seek_forward_30), tint = onDark, modifier = Modifier.size(skipIcon))
                 }
@@ -469,7 +468,7 @@ fun PlayerScreen(state: PlayerState, onCollapse: () -> Unit) {
                 IconButton(onClick = player::previous, modifier = Modifier.size(skip)) {
                     Icon(Icons.Rounded.SkipPrevious, null, tint = onDark, modifier = Modifier.size(skipIcon))
                 }
-                PlayPauseButton(state.isPlaying, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
+                PlayPauseButton(state.playWhenReady, state.isBuffering, player::togglePlay, size = if (compact) 64.dp else 80.dp)
                 IconButton(onClick = player::next, enabled = state.hasNext, modifier = Modifier.size(skip)) {
                     Icon(Icons.Rounded.SkipNext, null, tint = onDark.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(skipIcon))
                 }

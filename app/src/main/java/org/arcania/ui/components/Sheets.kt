@@ -2,6 +2,7 @@ package org.arcania.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,9 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,7 +72,11 @@ import org.arcania.ui.common.LocalSongMenu
 import org.arcania.ui.common.SongMenuLauncher
 
 @Composable
-fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) =
+    MenuItem({ Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }, text, onClick)
+
+@Composable
+fun MenuItem(icon: @Composable () -> Unit, text: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -76,10 +84,21 @@ fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.width(20.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/**
+ * The instant-mix icon, or a small spinner while a mix is being generated
+ * (pressing the button then cancels it, see [org.arcania.AppContainer.instantMix]).
+ */
+@Composable
+fun InstantMixIcon(tint: Color = LocalContentColor.current) {
+    val mixing = LocalContext.current.container.mixInProgress.collectAsState().value != null
+    if (mixing) CircularProgressIndicator(Modifier.size(20.dp), color = tint, strokeWidth = 2.dp)
+    else Icon(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix), tint = tint)
 }
 
 /** Provides [LocalSongMenu] and renders the contextual sheet for a song. */
@@ -141,7 +160,11 @@ private fun SongMenuSheet(song: Song, onDismiss: () -> Unit, onAddToPlaylist: ()
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             val playNextMsg = stringResource(R.string.will_play_next)
             val queuedMsg = stringResource(R.string.added_to_queue)
-            MenuItem(Icons.Rounded.AutoAwesome, stringResource(R.string.instant_mix)) {
+            val mixing = app.mixInProgress.collectAsState().value != null
+            MenuItem(
+                { InstantMixIcon(MaterialTheme.colorScheme.onSurfaceVariant) },
+                stringResource(if (mixing) R.string.instant_mix_cancel else R.string.instant_mix),
+            ) {
                 close { app.instantMix(song) }
             }
             MenuItem(org.arcania.ui.components.PlayNextIcon, stringResource(R.string.play_next)) {

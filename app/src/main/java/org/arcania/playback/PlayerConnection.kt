@@ -38,6 +38,8 @@ data class PlayerState(
     val currentIndex: Int = C.INDEX_UNSET,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
+    /** Playing, or about to (still loading): the button shows pause. */
+    val playWhenReady: Boolean = false,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val durationMs: Long = 0,
@@ -130,6 +132,7 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
             currentIndex = currentIndex,
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
+            playWhenReady = c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING && c.playerError == null),
             shuffle = shuffle,
             repeatMode = c.repeatMode,
             durationMs = c.duration.takeIf { it != C.TIME_UNSET && it > 0 }
@@ -212,7 +215,9 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
     // ------------------------------------------------------------------ transport
 
     fun togglePlay() = withController {
-        if (isPlaying) pause() else {
+        // Loading counts as playing: the button must be able to stop a track that hangs.
+        val wantsToPlay = isPlaying || (playWhenReady && playbackState == Player.STATE_BUFFERING && playerError == null)
+        if (wantsToPlay) pause() else {
             if (playbackState == Player.STATE_IDLE) prepare()
             if (playbackState == Player.STATE_ENDED) seekToDefaultPosition(0)
             play()
