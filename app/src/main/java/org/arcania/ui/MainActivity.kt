@@ -242,7 +242,7 @@ private fun MainContent(openPlayerRequest: Int) {
               val landscape = org.arcania.ui.common.isLandscape()
               // Landscape: the tabs move to a rail on the left so the content keeps its height.
               Row(Modifier.fillMaxSize()) {
-                if (landscape) SideRail(nav)
+                if (landscape && !inGame) SideRail(nav)
                 Scaffold(
                     modifier = Modifier
                         .weight(1f)

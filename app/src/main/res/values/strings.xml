@@ -494,6 +494,37 @@
         <item quantity="one">%d song left out</item>
         <item quantity="other">%d songs left out</item>
     </plurals>
+    <string name="quiz_musicbrainz_only">MusicBrainz-tagged only</string>
+    <string name="quiz_musicbrainz_only_desc">Only songs tagged with MusicBrainz: their year and credits are more reliable. Picked up by the next full library sync.</string>
+    <string name="quiz_landscape">Landscape</string>
+    <string name="quiz_landscape_desc">Turns the game sideways, for a phone lying on the table between the teams</string>
+    <string name="quiz_listen_time">Music to hear</string>
+    <string name="quiz_answer_time">Time to place it</string>
+    <string name="quiz_n_seconds">%d s</string>
+    <string name="quiz_off">Off</string>
+    <string name="quiz_steals">Steals per team</string>
+    <string name="quiz_steals_desc">After a team places its card, the others can spend a steal: they name title, artist and year. If the card does not fit, whoever got most of the three takes it.</string>
+    <string name="quiz_steals_short">%d steals</string>
+    <string name="quiz_steal_after">Others can steal after</string>
+    <string name="quiz_steal_after_desc">The team whose turn it is has these seconds to itself; then the other teams\' buzzers wake up to steal the song.</string>
+    <string name="quiz_before">Before %d</string>
+    <string name="quiz_after">After %d</string>
+    <string name="quiz_between">Between %1$d and %2$d</string>
+    <string name="quiz_older">Older</string>
+    <string name="quiz_newer">Newer</string>
+    <string name="quiz_music_left">of music</string>
+    <string name="quiz_to_answer">to answer</string>
+    <string name="quiz_buzz_in">in %d s</string>
+    <string name="quiz_steal_title">Steal? Say title, artist and year</string>
+    <string name="quiz_steals_left">%d left</string>
+    <string name="quiz_reveal">Reveal</string>
+    <string name="quiz_time_up">Time\'s up!</string>
+    <string name="quiz_steal_lost">The card fits: the steals are lost.</string>
+    <string name="quiz_steal_judge">Steals: what did they get right?</string>
+    <string name="quiz_steal_winner">%s takes the card</string>
+    <string name="quiz_steal_nobody">Nobody takes the card</string>
+    <string name="quiz_year_short">Year</string>
+    <string name="quiz_snippet_over">The snippet is over. “Play again” replays it longer, for fewer points.</string>
     <string-array name="quiz_team_names">
         <item>Foxes</item>
         <item>Octopuses</item>

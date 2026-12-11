@@ -91,6 +91,7 @@ interface SongDao {
             "AND (:anyDecade OR (s.year / 10) * 10 IN (:decades)) " +
             "AND (:anyGenre OR s.genre IN (:genres)) " +
             "AND (:starredOnly = 0 OR s.starred) " +
+            "AND (:musicBrainzOnly = 0 OR (s.musicBrainzId IS NOT NULL AND s.musicBrainzId != '')) " +
             "AND s.id NOT IN (:exclude) AND $MIXABLE " +
             "ORDER BY CASE WHEN :known AND (s.starred OR s.playCount > 0) THEN 0 ELSE 1 END, RANDOM() LIMIT :limit"
     )
@@ -98,7 +99,7 @@ interface SongDao {
         allFolders: Boolean, folders: Collection<String>,
         anyDecade: Boolean, decades: Collection<Int>,
         anyGenre: Boolean, genres: Collection<String>,
-        starredOnly: Boolean, known: Boolean, exclude: Collection<String>, limit: Int,
+        starredOnly: Boolean, musicBrainzOnly: Boolean, known: Boolean, exclude: Collection<String>, limit: Int,
     ): List<SongEntity>
 
     @Query(
@@ -106,12 +107,13 @@ interface SongDao {
             "AND (:allFolders OR s.folderId IN (:folders)) " +
             "AND (:anyDecade OR (s.year / 10) * 10 IN (:decades)) " +
             "AND (:anyGenre OR s.genre IN (:genres)) " +
-            "AND (:starredOnly = 0 OR s.starred) AND $MIXABLE"
+            "AND (:starredOnly = 0 OR s.starred) " +
+            "AND (:musicBrainzOnly = 0 OR (s.musicBrainzId IS NOT NULL AND s.musicBrainzId != '')) AND $MIXABLE"
     )
     suspend fun quizPoolSize(
         allFolders: Boolean, folders: Collection<String>,
         anyDecade: Boolean, decades: Collection<Int>,
-        anyGenre: Boolean, genres: Collection<String>, starredOnly: Boolean,
+        anyGenre: Boolean, genres: Collection<String>, starredOnly: Boolean, musicBrainzOnly: Boolean,
     ): Int
 
     @Query("SELECT (year / 10) * 10 AS decade, COUNT(*) AS count FROM songs s WHERE year > 0 AND (:allFolders OR s.folderId IN (:folders)) GROUP BY decade ORDER BY decade")

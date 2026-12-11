@@ -112,3 +112,34 @@ class TimelineEngineTest {
         assertTrue(!(s.phase as Phase.Reveal).fits)
     }
 }
+
+class StealTest {
+    private fun song(id: String, year: Int) = org.arcania.data.api.Song(id = id, title = id, year = year, duration = 200)
+
+    @Test fun stealsAreSpentAndRefilledEachRound() {
+        val config = GameConfig(
+            teams = DEFAULT_TEAMS.take(2),
+            rounds = listOf(RoundConfig(Challenge.TIMELINE, songs = 1, steals = 2)),
+        )
+        var s = GameEngine.start(config, listOf(listOf(song("a", 1990), song("b", 2000))), listOf(song("s1", 1980), song("s2", 1985)), emptyList())
+        s = GameEngine.beginRound(s)
+        org.junit.Assert.assertEquals(listOf(2, 2), s.steals)
+        val active = s.team!!
+        org.junit.Assert.assertNull(GameEngine.spendSteal(s, active))
+        val other = 1 - active
+        s = GameEngine.spendSteal(s, other)!!
+        org.junit.Assert.assertEquals(1, s.steals[other])
+        s = GameEngine.beginTurn(s)
+        s = GameEngine.place(s, null, listOf(other))
+        val r = s.phase as Phase.Reveal
+        org.junit.Assert.assertFalse(r.fits)
+        org.junit.Assert.assertEquals(listOf(other), r.stealers)
+    }
+
+    @Test fun mostAnswersWinTheSteal() {
+        org.junit.Assert.assertEquals(2, Scoring.stealWinner(mapOf(1 to 2, 2 to 3)))
+        org.junit.Assert.assertNull(Scoring.stealWinner(mapOf(1 to 2, 2 to 2)))
+        org.junit.Assert.assertNull(Scoring.stealWinner(mapOf(1 to 0)))
+        org.junit.Assert.assertNull(Scoring.stealWinner(emptyMap()))
+    }
+}

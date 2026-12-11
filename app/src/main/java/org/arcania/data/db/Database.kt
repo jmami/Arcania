@@ -29,10 +29,10 @@ import org.arcania.data.db.dao.SongDao
         DownloadEntity::class, PendingActionEntity::class, RadioEntity::class, MixExclusionEntity::class,
         PodcastEntity::class, EpisodeEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
-    // v5 adds podcasts (new tables only).
-    autoMigrations = [AutoMigration(from = 4, to = 5)],
+    // v5 adds podcasts (new tables only); v6 the songs' MusicBrainz id.
+    autoMigrations = [AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class ArcaniaDatabase : RoomDatabase() {
     abstract fun songs(): SongDao

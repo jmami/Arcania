@@ -48,6 +48,8 @@ data class SongEntity(
     val syncStamp: Long,
     /** Lower-case, accent-free "title artist album" used for searching. */
     @ColumnInfo(defaultValue = "") val search: String = "",
+    /** MusicBrainz recording id, when the file is tagged (v6). */
+    @ColumnInfo(defaultValue = "NULL") val musicBrainzId: String? = null,
 )
 
 @Entity(
@@ -189,6 +191,7 @@ fun Song.toEntity(folderId: String?, stamp: Long) = SongEntity(
     id, title, album, albumId, artist, artistId, track, discNumber, year, genre, coverArt, duration,
     bitRate, suffix, contentType, size, starred != null, playCount ?: 0, parseDate(played), parseDate(created),
     folderId, stamp, normalizeSearch(listOfNotNull(title, artist, album).joinToString(" ")),
+    musicBrainzId = musicBrainzId?.takeIf { it.isNotBlank() },
 )
 
 fun SongEntity.toSong() = Song(
@@ -196,7 +199,7 @@ fun SongEntity.toSong() = Song(
     track = track, discNumber = discNumber, year = year, genre = genre, coverArt = coverArt,
     duration = duration, bitRate = bitRate, suffix = suffix, contentType = contentType,
     starred = if (starred) "1" else null, playCount = playCount, size = size,
-    created = created.toIso(), played = played.toIso(),
+    created = created.toIso(), played = played.toIso(), musicBrainzId = musicBrainzId,
 )
 
 fun Album.toEntity(folderId: String?, stamp: Long) = AlbumEntity(

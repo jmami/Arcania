@@ -493,6 +493,37 @@
         <item quantity="one">%d canción excluida</item>
         <item quantity="other">%d canciones excluidas</item>
     </plurals>
+    <string name="quiz_musicbrainz_only">Solo etiquetadas con MusicBrainz</string>
+    <string name="quiz_musicbrainz_only_desc">Solo canciones etiquetadas con MusicBrainz: su año y sus créditos son más fiables. Se recoge en la próxima sincronización completa de la biblioteca.</string>
+    <string name="quiz_landscape">Apaisado</string>
+    <string name="quiz_landscape_desc">Pone el juego en horizontal, para un móvil tumbado en la mesa entre los equipos</string>
+    <string name="quiz_listen_time">Música para escuchar</string>
+    <string name="quiz_answer_time">Tiempo para colocarla</string>
+    <string name="quiz_n_seconds">%d s</string>
+    <string name="quiz_off">No</string>
+    <string name="quiz_steals">Robos por equipo</string>
+    <string name="quiz_steals_desc">Cuando un equipo coloca su carta, los demás pueden gastar un robo: dicen título, artista y año. Si la carta no encaja, se la lleva quien más de las tres acierte.</string>
+    <string name="quiz_steals_short">%d robos</string>
+    <string name="quiz_steal_after">Los demás roban a partir de</string>
+    <string name="quiz_steal_after_desc">El equipo del turno tiene estos segundos para él solo; luego se activan los pulsadores de los demás para robar la canción.</string>
+    <string name="quiz_before">Antes de %d</string>
+    <string name="quiz_after">Después de %d</string>
+    <string name="quiz_between">Entre %1$d y %2$d</string>
+    <string name="quiz_older">Más antiguo</string>
+    <string name="quiz_newer">Más reciente</string>
+    <string name="quiz_music_left">de música</string>
+    <string name="quiz_to_answer">para responder</string>
+    <string name="quiz_buzz_in">en %d s</string>
+    <string name="quiz_steal_title">¿Robar? Di título, artista y año</string>
+    <string name="quiz_steals_left">quedan %d</string>
+    <string name="quiz_reveal">Desvelar</string>
+    <string name="quiz_time_up">¡Se acabó el tiempo!</string>
+    <string name="quiz_steal_lost">La carta encaja: los robos se pierden.</string>
+    <string name="quiz_steal_judge">Robos: ¿qué han acertado?</string>
+    <string name="quiz_steal_winner">%s se lleva la carta</string>
+    <string name="quiz_steal_nobody">Nadie se lleva la carta</string>
+    <string name="quiz_year_short">Año</string>
+    <string name="quiz_snippet_over">Se acabó el fragmento. «Otra vez» lo repite más largo, por menos puntos.</string>
     <string-array name="quiz_team_names">
         <item>Zorros</item>
         <item>Pulpos</item>

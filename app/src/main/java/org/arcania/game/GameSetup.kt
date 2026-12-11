@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -171,7 +173,8 @@ fun RoundConfig.summary(turnMode: TurnMode): String {
         Challenge.SLOWMO -> difficulty.label() + if (tape) " · " + stringResource(R.string.quiz_tape_short) else ""
         Challenge.YEAR -> yearMode.label()
         Challenge.LYRICS, Challenge.COVER -> difficulty.label()
-        Challenge.TIMELINE -> stringResource(R.string.quiz_timeline_short)
+        Challenge.TIMELINE -> stringResource(R.string.quiz_timeline_short) +
+            if (steals > 0) " · " + stringResource(R.string.quiz_steals_short, steals) else ""
     }
     val typed = if (!challenge.namesTheSong) "" else when (answer) {
         AnswerMode.JUDGE -> ""
@@ -226,7 +229,7 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                     onRemove = { vm.removeTeam(i) },
                 )
             }
-            if (config.teams.size < TEAM_COLORS.size) {
+            if (config.teams.size < MAX_TEAMS) {
                 TextButton(onClick = vm::addTeam, modifier = Modifier.padding(start = 12.dp)) {
                     Icon(Icons.Rounded.Add, null, Modifier.padding(end = 6.dp))
                     Text(stringResource(R.string.quiz_add_team))
@@ -236,7 +239,8 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                 TurnMode.entries.forEachIndexed { i, mode ->
                     SegmentedButton(
                         selected = config.turnMode == mode,
-                        onClick = { vm.updateConfig { it.copy(turnMode = mode) } },
+                        // Buzzers are meant for a phone lying on the table: landscape by default.
+                        onClick = { vm.updateConfig { it.copy(turnMode = mode, landscape = it.landscape || mode == TurnMode.BUZZER) } },
                         shape = SegmentedButtonDefaults.itemShape(i, TurnMode.entries.size),
                     ) {
                         Text(
@@ -261,11 +265,14 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                     }
                 )
             )
+            SwitchRow(stringResource(R.string.quiz_landscape), stringResource(R.string.quiz_landscape_desc), config.landscape) { v ->
+                vm.updateConfig { it.copy(landscape = v) }
+            }
 
             // ---- songs
             Section(stringResource(R.string.quiz_songs_source))
             val f = config.filter
-            if (folders.size > 1) {
+            if (folders.isNotEmpty()) {
                 SubLabel(stringResource(R.string.libraries))
                 Chips {
                     FilterChip(selected = f.folders.isEmpty(), onClick = { vm.updateFilter { it.copy(folders = emptySet()) } }, label = { Text(stringResource(R.string.quiz_all)) })
@@ -312,6 +319,7 @@ fun GameSetupScreen(vm: GameViewModel, contentPadding: PaddingValues) {
                 }
             }
             SwitchRow(stringResource(R.string.quiz_starred_only), null, f.starredOnly) { v -> vm.updateFilter { it.copy(starredOnly = v) } }
+            SwitchRow(stringResource(R.string.quiz_musicbrainz_only), stringResource(R.string.quiz_musicbrainz_only_desc), f.musicBrainzOnly) { v -> vm.updateFilter { it.copy(musicBrainzOnly = v) } }
             SwitchRow(stringResource(R.string.quiz_known_first), stringResource(R.string.quiz_known_first_desc), f.knownFirst) { v -> vm.updateFilter { it.copy(knownFirst = v) } }
             Text(
                 poolSize?.let { pluralStringResource(R.plurals.quiz_pool, it, it) } ?: "…",
@@ -678,7 +686,22 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                     }
                 }
                 Challenge.SLOWMO -> SwitchRow(stringResource(R.string.quiz_tape), stringResource(R.string.quiz_tape_desc), round.tape) { onChange(round.copy(tape = it)) }
-                Challenge.LYRICS, Challenge.TIMELINE, Challenge.COVER -> Unit
+                Challenge.TIMELINE -> {
+                    StepperRow(stringResource(R.string.quiz_listen_time), stringResource(R.string.quiz_n_seconds, round.listenSeconds),
+                        onMinus = { onChange(round.copy(listenSeconds = (round.listenSeconds - 5).coerceAtLeast(5))) },
+                        onPlus = { onChange(round.copy(listenSeconds = (round.listenSeconds + 5).coerceAtMost(90))) })
+                    StepperRow(stringResource(R.string.quiz_answer_time), stringResource(R.string.quiz_n_seconds, round.answerSeconds),
+                        onMinus = { onChange(round.copy(answerSeconds = (round.answerSeconds - 5).coerceAtLeast(5))) },
+                        onPlus = { onChange(round.copy(answerSeconds = (round.answerSeconds + 5).coerceAtMost(90))) })
+                    StepperRow(stringResource(R.string.quiz_steals), if (round.steals == 0) stringResource(R.string.quiz_off) else "${round.steals}",
+                        onMinus = { onChange(round.copy(steals = (round.steals - 1).coerceAtLeast(0))) },
+                        onPlus = { onChange(round.copy(steals = (round.steals + 1).coerceAtMost(5))) })
+                    Text(
+                        stringResource(R.string.quiz_steals_desc), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+                Challenge.LYRICS, Challenge.COVER -> Unit
                 Challenge.YEAR -> {
                     EditorLabel(stringResource(R.string.quiz_year_mode))
                     YearMode.entries.forEach { m ->
@@ -737,9 +760,29 @@ private fun RoundEditor(round: RoundConfig, turnMode: TurnMode, onChange: (Round
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 )
+                if (turnMode == TurnMode.TURNS) {
+                    val after = round.stealAfterSeconds
+                    StepperRow(stringResource(R.string.quiz_steal_after), if (after == 0) stringResource(R.string.quiz_off) else stringResource(R.string.quiz_n_seconds, after),
+                        onMinus = { onChange(round.copy(stealAfterSeconds = if (after <= 3) 0 else after - 1)) },
+                        onPlus = { onChange(round.copy(stealAfterSeconds = if (after == 0) 3 else (after + 1).coerceAtMost(30))) })
+                    Text(
+                        stringResource(R.string.quiz_steal_after_desc), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+}
+
+@Composable
+private fun StepperRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        FilledTonalIconButton(onClick = onMinus) { Icon(Icons.Rounded.Remove, null) }
+        Text(value, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 64.dp).padding(horizontal = 8.dp))
+        FilledTonalIconButton(onClick = onPlus) { Icon(Icons.Rounded.Add, null) }
     }
 }
 

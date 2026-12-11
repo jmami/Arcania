@@ -119,6 +119,8 @@ data class Song(
     val played: String? = null,
     /** OpenSubsonic: every artist credited on the track (may be several). */
     val artists: List<ArtistRef>? = null,
+    /** OpenSubsonic: the MusicBrainz recording id, when the file is tagged. */
+    val musicBrainzId: String? = null,
 ) {
     val isStarred get() = starred != null
 }

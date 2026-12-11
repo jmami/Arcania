@@ -28,6 +28,8 @@ sealed interface Phase {
         val typed: TypedAnswer? = null,
         /** Buzzer games: the team that pressed first and was judged right. */
         val buzzer: Int? = null,
+        /** Timeline: the teams that tried to steal the card. */
+        val stealers: List<Int> = emptyList(),
     ) : Phase
     /** Standings between rounds. */
     data object RoundEnd : Phase
@@ -59,6 +61,8 @@ data class GameState(
     val log: List<TurnResult> = emptyList(),
     /** Each team's timeline: songs in year order. */
     val timelines: List<List<Song>> = List(config.teams.size) { emptyList() },
+    /** Timeline: steals each team has left in this round. */
+    val steals: List<Int> = List(config.teams.size) { 0 },
 ) {
     val roundConfig: RoundConfig get() = config.rounds[round]
     val roundSongs: List<Song> get() = songs[round]
@@ -116,7 +120,9 @@ object GameEngine {
 
     fun beginRound(s: GameState): GameState {
         check(s.phase == Phase.RoundIntro)
-        return s.copy(phase = Phase.Ready, turn = 0)
+        val r = s.roundConfig
+        val steals = if (r.challenge == Challenge.TIMELINE) r.steals else 0
+        return s.copy(phase = Phase.Ready, turn = 0, steals = List(s.config.teams.size) { steals })
     }
 
     fun beginTurn(s: GameState): GameState {
@@ -132,11 +138,21 @@ object GameEngine {
         return s.copy(phase = reveal)
     }
 
-    /** Timeline: [team] put the current song in [slot] of its timeline. */
-    fun place(s: GameState, slot: Int): GameState {
+    /**
+     * Timeline: the team put the current song in [slot] of its timeline (null: it ran out of
+     * time, which never fits); [stealers] tried to steal it.
+     */
+    fun place(s: GameState, slot: Int?, stealers: List<Int> = emptyList()): GameState {
         val team = s.team ?: return s
         val years = s.timelines[team].map { it.year ?: 0 }
-        return reveal(s, Phase.Reveal(slot = slot, fits = Scoring.fitsTimeline(years, slot, s.song.year ?: 0)))
+        val fits = slot != null && Scoring.fitsTimeline(years, slot, s.song.year ?: 0)
+        return reveal(s, Phase.Reveal(slot = slot, fits = fits, stealers = stealers))
+    }
+
+    /** Timeline: [team] spends one of its steals; null if it has none left. */
+    fun spendSteal(s: GameState, team: Int): GameState? {
+        if (team == s.team || s.steals.getOrElse(team) { 0 } <= 0) return null
+        return s.copy(steals = s.steals.toMutableList().also { it[team]-- })
     }
 
     /** Closes the turn with [awards] (team -> points) and moves on. */

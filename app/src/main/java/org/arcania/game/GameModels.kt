@@ -57,6 +57,20 @@ data class RoundConfig(
     /** Slow motion like a slowed-down tape (pitch drops too) rather than time-stretched. */
     val tape: Boolean = true,
     val answer: AnswerMode = AnswerMode.JUDGE,
+    /** Timeline: seconds of music the team can hear (pausing keeps what is left). */
+    val listenSeconds: Int = 30,
+    /** Timeline: seconds to place the card once the music is over. */
+    val answerSeconds: Int = 20,
+    /**
+     * Timeline: steals each team has in the round (0 = no stealing). After a team places
+     * its card, the others may steal by naming title, artist and year.
+     */
+    val steals: Int = 0,
+    /**
+     * Rounds that name the song, taking turns: seconds the team whose turn it is has to
+     * itself before the others' buzzers wake up to steal it (0 = no stealing).
+     */
+    val stealAfterSeconds: Int = 0,
 )
 
 @Serializable
@@ -68,6 +82,8 @@ data class SongFilter(
     /** Genres; empty = any. */
     val genres: Set<String> = emptySet(),
     val starredOnly: Boolean = false,
+    /** Only songs tagged with MusicBrainz, whose year and credits are more reliable. */
+    val musicBrainzOnly: Boolean = false,
     /** Prefer songs already played or starred, so they are more likely to be known. */
     val knownFirst: Boolean = true,
 )
@@ -78,7 +94,13 @@ data class GameConfig(
     val turnMode: TurnMode = TurnMode.TURNS,
     val filter: SongFilter = SongFilter(),
     val rounds: List<RoundConfig> = Presets.CLASSIC,
+    /** Lock the game to landscape: the phone lies on the table between the teams. */
+    val landscape: Boolean = false,
 ) {
+    /** Whether the others may steal the current team's song in [round]. */
+    fun stealsSnippets(round: RoundConfig): Boolean =
+        turnMode == TurnMode.TURNS && round.challenge.namesTheSong && round.stealAfterSeconds > 0 && teams.size > 1
+
     /** Whether [round] gives each song to one team in turn (a timeline is always personal). */
     fun takesTurns(round: RoundConfig): Boolean =
         turnMode == TurnMode.TURNS || round.challenge == Challenge.TIMELINE
@@ -92,6 +114,9 @@ data class GameConfig(
     /** Every song of the game, including each team's first timeline card. */
     val totalSongs: Int get() = rounds.sumOf { songsIn(it) } + if (hasTimeline) teams.size else 0
 }
+
+/** Up to four teams: two buzzers on each short side of a phone lying on the table. */
+const val MAX_TEAMS = 4
 
 val TEAM_COLORS = listOf(
     0xFFF472B6, 0xFF60A5FA, 0xFF34D399, 0xFFF59E0B, 0xFFA78BFA, 0xFFF87171,

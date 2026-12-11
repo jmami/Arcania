@@ -122,6 +122,18 @@ object Scoring {
         return picks.sorted()
     }
 
+    // ---------------------------------------------------------------- steals
+
+    /**
+     * Timeline steals: the team that named most of title, artist and year ([correct]: team ->
+     * how many of the three) takes the card; nobody on a tie or with none right.
+     */
+    fun stealWinner(correct: Map<Int, Int>): Int? {
+        val best = correct.values.maxOrNull() ?: return null
+        if (best <= 0) return null
+        return correct.filterValues { it == best }.keys.singleOrNull()
+    }
+
     // ---------------------------------------------------------------- pixelated cover
 
     /** Cover sharpness steps, as pixels across: the last one is the cover as it is. */

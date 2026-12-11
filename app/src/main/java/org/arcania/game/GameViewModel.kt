@@ -56,6 +56,16 @@ data class QuestionUi(
     /** Buzzer games: the team that pressed first, and the teams out for this song. */
     val buzzed: Int? = null,
     val lockedOut: Set<Int> = emptySet(),
+    /** Music paused by the team (timeline). */
+    val paused: Boolean = false,
+    /** Timeline: music still to hear; once it is over, the time left to place the card (-1: not yet). */
+    val listenLeftMs: Long = 0,
+    val listenTotalMs: Long = 1,
+    val answerLeftMs: Long = -1,
+    val answerTotalMs: Long = 1,
+    /** Timeline: the card is placed and the other teams may steal it. */
+    val stealing: Boolean = false,
+    val stealers: List<Int> = emptyList(),
 )
 
 class GameViewModel(private val app: AppContainer) : ViewModel() {
@@ -97,7 +107,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 .debounce(250.milliseconds).collect { f ->
                 _poolSize.value = app.db.songs().quizPoolSize(
                     f.folders.isEmpty(), f.folders, f.decades.isEmpty(), f.decades,
-                    f.genres.isEmpty(), f.genres, f.starredOnly,
+                    f.genres.isEmpty(), f.genres, f.starredOnly, f.musicBrainzOnly,
                 )
             }
         }
@@ -110,7 +120,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     fun updateFilter(block: (SongFilter) -> SongFilter) = _config.update { it.copy(filter = block(it.filter)) }
 
     fun addTeam() = _config.update { c ->
-        if (c.teams.size >= TEAM_COLORS.size) return@update c
+        if (c.teams.size >= MAX_TEAMS) return@update c
         val defaults = defaultTeams()
         val usedColors = c.teams.map { it.color }.toSet()
         val usedEmojis = c.teams.map { it.emoji }.toSet()
@@ -188,6 +198,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     private fun loadConfig(): GameConfig =
         prefs.getString("config", null)?.let { runCatching { json.decodeFromString(GameConfig.serializer(), it) }.getOrNull() }
             ?.takeIf { it.teams.isNotEmpty() }
+            ?.let { it.copy(teams = it.teams.take(MAX_TEAMS)) }
             ?: GameConfig(teams = defaultTeams().take(2))
 
     private fun saveConfig(c: GameConfig) {
@@ -222,7 +233,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 val recent = prefs.getStringSet("recent", emptySet()).orEmpty() + excluded
                 suspend fun query(exclude: Collection<String>, limit: Int) = app.db.songs().quizPool(
                     f.folders.isEmpty(), f.folders, f.decades.isEmpty(), f.decades,
-                    f.genres.isEmpty(), f.genres, f.starredOnly, f.knownFirst, exclude, limit,
+                    f.genres.isEmpty(), f.genres, f.starredOnly, f.musicBrainzOnly, f.knownFirst, exclude, limit,
                 ).map { it.toSong() }
 
                 // Lyrics rounds need songs whose lyrics the server has: look for them first.
@@ -373,9 +384,9 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 Challenge.SNIPPET -> runSnippet(r)
                 Challenge.SLOWMO -> runSlowmo(r)
                 Challenge.YEAR -> runYear(s)
-                Challenge.TIMELINE -> if (startMusic()) _question.update { it.copy(loading = false) }
+                Challenge.TIMELINE -> runTimeline(r)
                 // The verses are already on screen; the music waits for the reveal.
-                Challenge.LYRICS -> startClock()
+                Challenge.LYRICS -> { startClock(); if (s.config.stealsSnippets(r)) lyricsLoop() }
                 Challenge.COVER -> { startClock(); _question.value = QuestionUi(loading = false); coverLoop(r) }
             }
         }
@@ -466,6 +477,56 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         }
     }
 
+    /** Lyrics: only keeps the clock on screen, for the moment the others may steal. */
+    private suspend fun lyricsLoop() {
+        while (true) {
+            val q = _question.value
+            if (q.called) return
+            _question.value = q.copy(elapsedMs = elapsed())
+            delay(TICK)
+        }
+    }
+
+    /** Timeline: the music plays for a while (pauses keep what is left), then the clock to place it. */
+    private suspend fun runTimeline(r: RoundConfig) {
+        val listen = r.listenSeconds * 1000L
+        if (!startMusic()) return
+        _question.update {
+            it.copy(loading = false, listenLeftMs = listen, listenTotalMs = listen, answerTotalMs = r.answerSeconds * 1000L)
+        }
+        timelineLoop(r)
+    }
+
+    private suspend fun timelineLoop(r: RoundConfig) {
+        var last = System.currentTimeMillis()
+        while (true) {
+            val q = _question.value
+            if (q.stealing) return
+            val now = System.currentTimeMillis()
+            val dt = now - last
+            last = now
+            if (q.answerLeftMs < 0) {
+                if (!q.paused) {
+                    val left = q.listenLeftMs - dt
+                    _question.value = if (left > 0) q.copy(listenLeftMs = left) else {
+                        // The music is over for good: now the clock to answer.
+                        player.pause()
+                        q.copy(listenLeftMs = 0, paused = true, answerLeftMs = r.answerSeconds * 1000L)
+                    }
+                }
+            } else {
+                val left = q.answerLeftMs - dt
+                if (left <= 0) {
+                    _question.value = q.copy(answerLeftMs = 0)
+                    placeCard()
+                    return
+                }
+                _question.value = q.copy(answerLeftMs = left)
+            }
+            delay(TICK)
+        }
+    }
+
     /** Cover: sharper step by step; no music until the reveal. */
     private suspend fun coverLoop(r: RoundConfig) {
         val total = Scoring.coverWindowMs(r.difficulty)
@@ -546,7 +607,13 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
     /** Buzzer games: [team] pressed its button. The first one answers; the clock stops. */
     fun buzz(team: Int) {
         val q = _question.value
+        val s = _game.value ?: return
         if (q.called || q.buzzed != null || team in q.lockedOut) return
+        if (s.config.turnMode != TurnMode.BUZZER) {
+            // Stealing: only the other teams, once the team whose turn it is had its time.
+            val r = s.roundConfig
+            if (!s.config.stealsSnippets(r) || team == s.team || q.elapsedMs < r.stealAfterSeconds * 1000L) return
+        }
         callAnswer()
         _question.update { it.copy(buzzed = team) }
     }
@@ -564,7 +631,9 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
             return
         }
         val out = q.lockedOut + team
-        if (out.size >= s.config.teams.size) {
+        // With buzzers, when every team missed there is nobody left; when stealing, the team
+        // whose turn it is can still answer.
+        if (s.config.turnMode == TurnMode.BUZZER && out.size >= s.config.teams.size) {
             // Nobody left to try.
             _question.update { it.copy(lockedOut = out) }
             reveal(q.multiplier)
@@ -580,6 +649,7 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
                 Challenge.SNIPPET -> snippetLoop(r)
                 Challenge.SLOWMO -> slowmoLoop(r)
                 Challenge.COVER -> coverLoop(r)
+                Challenge.LYRICS -> lyricsLoop()
                 else -> Unit
             }
         }
@@ -587,21 +657,50 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
 
     fun pickSlot(slot: Int) = _question.update { it.copy(slot = slot) }
 
-    /** Timeline: the team settles on the slot picked. */
+    /**
+     * Timeline: the team settles on the slot picked (or ran out of time). If anyone can still
+     * steal, they get the chance before the answer is shown.
+     */
     fun placeCard() {
-        val slot = _question.value.slot ?: return
-        step { if (it.phase == Phase.Question) GameEngine.place(it, slot) else null }
+        val s = _game.value ?: return
+        val q = _question.value
+        if (s.phase != Phase.Question || q.stealing) return
+        val timeUp = q.answerLeftMs == 0L
+        if (q.slot == null && !timeUp) return
+        questionJob?.cancel()
+        val canSteal = s.steals.withIndex().any { (team, left) -> team != s.team && left > 0 }
+        if (canSteal) _question.value = q.copy(stealing = true)
+        else revealTimeline()
+    }
+
+    /** Timeline: [team] spends a steal on this card. */
+    fun steal(team: Int) {
+        val q = _question.value
+        if (!q.stealing || team in q.stealers) return
+        set(GameEngine.spendSteal(_game.value ?: return, team) ?: return)
+        _question.value = q.copy(stealers = q.stealers + team)
+    }
+
+    /** Timeline: shows where the card really goes, with the music on. */
+    fun revealTimeline() {
+        val q = _question.value
+        step { if (it.phase == Phase.Question) GameEngine.place(it, q.slot, q.stealers) else null }
+        player.play()
     }
 
     /** Timeline: closes the turn; a card that fits joins the team's timeline. */
-    fun awardTimeline(bonus: Boolean) {
+    /**
+     * Timeline: closes the turn. A card that fits joins the team's timeline; one that does not
+     * goes to the stealer who named most of title, artist and year ([stealCorrect]).
+     */
+    fun awardTimeline(bonus: Boolean, stealCorrect: Map<Int, Int> = emptyMap()) {
         val s = _game.value ?: return
         val reveal = s.phase as? Phase.Reveal ?: return
         val team = s.team ?: return
-        if (reveal.fits) {
-            set(GameEngine.addToTimeline(s, team, s.song))
-            award(mapOf(team to Scoring.TIMELINE_POINTS + if (bonus) Scoring.TIMELINE_BONUS else 0))
-        } else award(emptyMap())
+        val winner = if (reveal.fits) team else Scoring.stealWinner(stealCorrect)
+        if (winner == null) { award(emptyMap()); return }
+        set(GameEngine.addToTimeline(s, winner, s.song))
+        award(mapOf(winner to Scoring.TIMELINE_POINTS + if (bonus && winner == team) Scoring.TIMELINE_BONUS else 0))
     }
 
     /** Someone has the answer: stop the clock and the music. */
@@ -689,7 +788,18 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         start()
     }
 
-    fun togglePlayback() { if (player.isPlaying) player.pause() else player.play() }
+    fun togglePlayback() {
+        val q = _question.value
+        val timeline = _game.value?.let { it.phase == Phase.Question && it.roundConfig.challenge == Challenge.TIMELINE } == true
+        if (timeline) {
+            // Only while there is music left to hear.
+            if (q.answerLeftMs >= 0 || q.stealing) return
+            if (q.paused) player.play() else player.pause()
+            _question.value = q.copy(paused = !q.paused)
+            return
+        }
+        if (player.isPlaying) player.pause() else player.play()
+    }
 
     override fun onCleared() {
         questionJob?.cancel()
