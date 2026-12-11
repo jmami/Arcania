@@ -77,10 +77,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -544,6 +546,37 @@ private fun ReadyCard(state: GameState, onPlay: () -> Unit) {
     }
 }
 
+/** Snippet ring once the music stops: the time to answer, as in the timeline's clock. */
+private val SNIPPET_ANSWER_COLOR = Color(0xFFF87171)
+
+/**
+ * Share of a countdown left, moved on every frame instead of only when [leftMs] is updated
+ * (every tick), so that short countdowns of a second or two run smoothly. It never goes back up
+ * within a [phase], and it runs ahead of the last update only for a moment, so it waits if
+ * the music stalls.
+ */
+@Composable
+private fun smoothCountdown(leftMs: Long, totalMs: Long, running: Boolean, phase: Any): Float {
+    val total = totalMs.coerceAtLeast(1).toFloat()
+    var shown by remember(phase) { mutableFloatStateOf((leftMs / total).coerceIn(0f, 1f)) }
+    LaunchedEffect(phase, leftMs, running) {
+        val target = (leftMs / total).coerceIn(0f, 1f)
+        shown = if (running) minOf(shown, target) else target
+        if (!running) return@LaunchedEffect
+        val start = withFrameMillis { it }
+        while (true) {
+            withFrameMillis { now ->
+                val ahead = (now - start).coerceAtMost(SMOOTH_AHEAD_MS)
+                shown = minOf(shown, ((leftMs - ahead) / total).coerceIn(0f, 1f))
+            }
+        }
+    }
+    return shown
+}
+
+/** How far the smoothed ring may run ahead of the last update: a little over one tick. */
+private const val SMOOTH_AHEAD_MS = 150L
+
 @Composable
 private fun QuestionCard(vm: GameViewModel, state: GameState) {
     val q by vm.question.collectAsState()
@@ -558,22 +591,40 @@ private fun QuestionCard(vm: GameViewModel, state: GameState) {
     val potential = Scoring.points(Scoring.TITLE_POINTS, q.multiplier) + Scoring.points(Scoring.ARTIST_POINTS, q.multiplier)
     SplitCard(visual = {
         Box(Modifier.size(if (LocalWide.current) 200.dp else 240.dp), contentAlignment = Alignment.Center) {
-            // The ring empties as the time to answer runs out.
-            val remaining = 1f - (q.elapsedMs.toFloat() / q.windowMs).coerceIn(0f, 1f)
-            val ringColor = r.challenge.colors[0]
+            val snippet = r.challenge == Challenge.SNIPPET
+            // Snippet: the ring empties with the music left, then fills up again in another colour
+            // and empties with the time to answer. Elsewhere it empties as the time runs out.
+            val answering = snippet && !q.snippetPlaying
+            val remaining = when {
+                !snippet -> 1f - (q.elapsedMs.toFloat() / q.windowMs).coerceIn(0f, 1f)
+                answering -> smoothCountdown(q.answerLeftMs, q.answerTotalMs, running = !q.called, phase = true to q.extensions)
+                else -> smoothCountdown(q.listenLeftMs, q.listenTotalMs, running = !q.called && !q.loading, phase = false to q.extensions)
+            }
+            val ringColor = if (answering) SNIPPET_ANSWER_COLOR else r.challenge.colors[0]
             val track = MaterialTheme.colorScheme.surfaceContainerHighest
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 14.dp.toPx()
                 drawArc(track, 0f, 360f, false, style = Stroke(stroke))
                 drawArc(ringColor, -90f, 360f * remaining, false, style = Stroke(stroke, cap = StrokeCap.Round))
             }
-            val music = if (r.challenge == Challenge.SNIPPET) q.snippetPlaying else !q.called
+            val music = if (snippet) q.snippetPlaying else !q.called
             Pulse(active = music && !q.loading, color = ringColor)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (q.loading) CircularProgressIndicator()
                 else if (r.challenge == Challenge.SLOWMO) {
                     Text("×%.2f".format(q.speed), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.quiz_speed), style = MaterialTheme.typography.labelMedium)
+                } else if (snippet) {
+                    val ms = if (answering) q.answerLeftMs else q.listenLeftMs
+                    Text(
+                        "${(ms.coerceAtLeast(0) + 999) / 1000}",
+                        style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
+                        color = if (answering) SNIPPET_ANSWER_COLOR else Color.Unspecified,
+                    )
+                    Text(
+                        stringResource(if (answering) R.string.quiz_to_answer else R.string.quiz_music_left),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 } else {
                     val left = ((q.windowMs - q.elapsedMs).coerceAtLeast(0) + 999) / 1000
                     Text("$left", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)

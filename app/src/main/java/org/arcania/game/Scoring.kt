@@ -36,14 +36,20 @@ object Scoring {
         return start.coerceIn(0, latest)
     }
 
+    /** Seconds of music that are free: the first ones are needed to tell anything at all. */
+    const val SNIPPET_FREE_MUSIC_MS = 2_000L
+
     /**
-     * Share of the points still on offer [elapsedMs] after the snippet started:
-     * 1 at the start, falling to [MIN_MULTIPLIER] when the time to answer is up,
-     * and cut by [EXTENSION_PENALTY] for every extra listen.
+     * Share of the points still on offer after hearing [heardMs] of the piece and thinking
+     * for [thinkMs] (time with no music). Each second of music past [SNIPPET_FREE_MUSIC_MS]
+     * costs twice what a second of thinking does. Hearing all the [musicMs] on offer and using
+     * all the [answerMs] leaves [MIN_MULTIPLIER]; every extra listen cuts it by [EXTENSION_PENALTY].
      */
-    fun snippetMultiplier(elapsedMs: Long, windowMs: Long, extensions: Int): Float {
-        val progress = (elapsedMs.toFloat() / windowMs.coerceAtLeast(1)).coerceIn(0f, 1f)
-        val timeShare = 1f - (1f - MIN_MULTIPLIER) * progress
+    fun snippetMultiplier(heardMs: Long, thinkMs: Long, musicMs: Long, answerMs: Long, extensions: Int): Float {
+        val paidMusic = (heardMs - SNIPPET_FREE_MUSIC_MS).coerceAtLeast(0)
+        val budget = ((musicMs - SNIPPET_FREE_MUSIC_MS).coerceAtLeast(0) + answerMs / 2f).coerceAtLeast(1f)
+        val spent = ((paidMusic + thinkMs.coerceAtLeast(0) / 2f) / budget).coerceIn(0f, 1f)
+        val timeShare = 1f - (1f - MIN_MULTIPLIER) * spent
         return timeShare * EXTENSION_PENALTY.pow(extensions)
     }
 

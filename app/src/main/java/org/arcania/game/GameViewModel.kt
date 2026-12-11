@@ -35,11 +35,13 @@ import kotlin.time.Duration.Companion.seconds
 data class QuestionUi(
     val loading: Boolean = true,
     val elapsedMs: Long = 0,
-    /** Total time of the question (snippet + time to answer, or the slow-motion ramp + tail). */
+    /** Total time of the question (the slow-motion ramp + tail, the cover steps...); snippets use listen/answer below. */
     val windowMs: Long = 1,
     val multiplier: Float = 1f,
     /** Snippet: the music is still playing. */
     val snippetPlaying: Boolean = false,
+    /** Snippet: how far into the piece the music has got, over every listen. */
+    val heardMs: Long = 0,
     val extensions: Int = 0,
     val speed: Float = 1f,
     /** Someone called the answer: the clock is stopped. */
@@ -58,7 +60,11 @@ data class QuestionUi(
     val lockedOut: Set<Int> = emptySet(),
     /** Music paused by the team (timeline). */
     val paused: Boolean = false,
-    /** Timeline: music still to hear; once it is over, the time left to place the card (-1: not yet). */
+    /**
+     * Timeline: music still to hear; once it is over, the time left to place the card (-1: not yet).
+     * Snippet: music left of the current listen, and the time left to answer, which only runs
+     * while no music plays.
+     */
     val listenLeftMs: Long = 0,
     val listenTotalMs: Long = 1,
     val answerLeftMs: Long = -1,
@@ -418,38 +424,68 @@ class GameViewModel(private val app: AppContainer) : ViewModel() {
         val answer = snippetTimes().answerMs(r.difficulty)
         if (!startMusic()) return
         startClock()
-        _question.value = QuestionUi(loading = false, snippetPlaying = true, windowMs = length + answer)
+        _question.value = QuestionUi(
+            loading = false, snippetPlaying = true,
+            listenLeftMs = length, listenTotalMs = length,
+            answerLeftMs = answer, answerTotalMs = answer,
+        )
         snippetLoop(r)
     }
 
+    /**
+     * Two countdowns on one clock: the music left to hear, then the time left to answer.
+     * Playing it again starts a new music countdown; the time to answer then carries on
+     * from where it was, it is never given back.
+     */
     private suspend fun snippetLoop(r: RoundConfig) {
-        val length = snippetTimes().musicMs(r.difficulty)
+        val times = snippetTimes()
+        val length = times.musicMs(r.difficulty)
+        var last = System.currentTimeMillis()
         while (true) {
             val q = _question.value
             if (q.called) return
-            val elapsed = elapsed()
-            // How long the music plays: the snippet, longer with each "play more".
-            val playFor = length * (q.extensions + 1)
-            val playing = q.snippetPlaying && player.position - startPos < playFor
-            if (q.snippetPlaying && !playing) player.pause()
-            val multiplier = Scoring.snippetMultiplier(elapsed, q.windowMs, q.extensions)
-            _question.value = q.copy(elapsedMs = elapsed, multiplier = multiplier, snippetPlaying = playing)
-            if (elapsed >= q.windowMs) { reveal(Scoring.MIN_MULTIPLIER); return }
+            val now = System.currentTimeMillis()
+            val dt = now - last
+            last = now
+            val next = if (q.snippetPlaying) {
+                // How long the music plays: the snippet, longer with each "play more".
+                val playFor = q.listenTotalMs
+                val played = (player.position - startPos).coerceIn(0, playFor)
+                val playing = played < playFor
+                if (!playing) player.pause()
+                q.copy(
+                    snippetPlaying = playing,
+                    listenLeftMs = playFor - played,
+                    // Only music not heard before counts against the points.
+                    heardMs = maxOf(q.heardMs, played),
+                )
+            } else {
+                q.copy(answerLeftMs = (q.answerLeftMs - dt).coerceAtLeast(0))
+            }
+            val multiplier = Scoring.snippetMultiplier(
+                heardMs = next.heardMs,
+                thinkMs = next.answerTotalMs - next.answerLeftMs,
+                musicMs = length * (next.extensions + 1),
+                answerMs = next.answerTotalMs,
+                extensions = next.extensions,
+            )
+            _question.value = next.copy(elapsedMs = elapsed(), multiplier = multiplier)
+            if (!next.snippetPlaying && next.answerLeftMs == 0L) { reveal(Scoring.MIN_MULTIPLIER); return }
             delay(TICK)
         }
     }
 
-    /** Snippet: plays the piece again, longer, for fewer points. */
+    /** Snippet: plays the piece again, longer, for fewer points. The time to answer is not reset. */
     fun playMore() {
         val q = _question.value
         if (q.loading || q.called || q.snippetPlaying) return
         val r = _game.value?.roundConfig ?: return
-        val length = snippetTimes().musicMs(r.difficulty)
+        val playFor = snippetTimes().musicMs(r.difficulty) * (q.extensions + 2)
         _question.value = q.copy(
             extensions = q.extensions + 1,
             snippetPlaying = true,
-            // The time to answer grows by what the music now takes.
-            windowMs = q.windowMs + length * (q.extensions + 2),
+            listenLeftMs = playFor,
+            listenTotalMs = playFor,
         )
         player.seekTo(startPos)
         player.play()

@@ -1,76 +1,162 @@
 # Arcanía
 
-Reproductor de música **open source** para Android que se conecta a tu servidor
-[Navidrome](https://www.navidrome.org/) (o cualquier servidor compatible con Subsonic / OpenSubsonic).
+**English** · [Español](README.es.md)
 
-## Funciones
+**Open source** music player for Android that connects to your [Navidrome](https://www.navidrome.org/) server
+(or any Subsonic / OpenSubsonic compatible server). It also plays podcasts, internet radio and audio from
+YouTube, and includes a party music quiz built on your own library.
 
-- **Inicio** estilo Symfonium: mix de pistas, mix de álbumes, mix de favoritos, mix por década (selector de década) y por género;
-  álbumes y canciones añadidos recientemente, últimos reproducidos, artistas aleatorios, más escuchados y "redescubre".
-- **Base de datos local (Room) sincronizada con el servidor**: al iniciar sesión, cada 6 h y bajo demanda.
-  Es incremental: solo descarga la biblioteca entera si Navidrome ha escaneado desde la última vez (o una vez por
-  semana); si no, solo actualiza favoritos y escuchas. Los cambios se aplican de golpe al terminar.
-  Toda la navegación y la búsqueda se sirven desde la BD local: instantáneo y con muchas menos peticiones.
-- **Modo sin conexión** (manual o automático sin red): solo muestra y reproduce lo descargado.
-  Favoritos y reproducciones hechos sin conexión se envían al servidor al recuperar la red.
-- **Descargas** de canciones, álbumes y playlists (WorkManager, sobreviven al cierre de la app).
-  Las playlists marcadas como *Disponible sin conexión* descargan solas las canciones nuevas en cada sincronización.
-- **Mix instantáneo** (menú de cada canción y botón ✦ del reproductor): crea una cola con canciones parecidas por
-  artista, estilo, año (±3) y similares del servidor, combinables en Ajustes; las que cumplen más criterios salen
-  más. Si la canción ya suena sigue sonando y se reemplaza el resto de la cola; si no, empieza a sonar.
-- **Continuar reproducción**: al acabar la cola añade canciones similares (Last.fm vía Navidrome + artista, género y década); en la cola
-  se marcan con ∞ delante del artista.
-- **Biblioteca**: álbumes (con ordenación y scroll infinito), artistas, todas las canciones y favoritos.
-- **Filtro por bibliotecas**: elige una o varias bibliotecas (music folders) de Navidrome y todo se filtra.
-- **Playlists** del servidor importadas a la BD local; crear playlists y añadir canciones.
-- **Búsqueda** de artistas, álbumes y canciones.
-- **Reproducción en segundo plano** con Media3 (notificación, pantalla de bloqueo, auriculares/Bluetooth, foco de audio).
-- Play/pausa, siguiente, anterior, **aleatorio** y **repetición** (todo / una).
-- **Reproductor**: desliza la carátula para cambiar de canción (la siguiente/anterior entra mientras sale la actual).
-  Título, artista y álbum (con año) centrados; toca el artista o el álbum para abrirlos; si hay varios artistas
-  (OpenSubsonic `artists`) se elige en un panel. En el mini reproductor el swipe mueve el texto y la carátula
-  cambia con un fundido.
-- **Selección múltiple**: mantén pulsada una canción en cualquier lista para seleccionar varias y reproducirlas
-  a continuación, añadirlas a la cola o a una playlist, descargarlas o incluirlas/excluirlas de los mix.
-- Al añadir a una playlist avisa si alguna canción ya estaba (añadir igualmente o solo las nuevas). Con 6 o más
-  playlists el diálogo muestra un buscador y las 3 modificadas más recientemente.
-- **Barra inferior**: las pantallas interiores mantienen marcada su pestaña; pulsarla otra vez vuelve a su inicio.
-- **Servidor caído**: si Navidrome no responde (o una canción no carga en el tiempo configurado, 30 s por defecto)
-  aparece un aviso con botón de reintentar; la reproducción se pausa y se reanuda sola cuando el servidor vuelve.
-- En álbumes, artistas y playlists, **mantén pulsado Play 1,5 s** para añadirlo todo a la cola (el botón se va rellenando).
-- **Cola**: ver lo que viene, reordenar arrastrando, quitar, saltar, vaciar; *reproducir siguiente* y *añadir a la cola*
-  (respetando el orden aleatorio).
-- **Letras** sincronizadas (OpenSubsonic `getLyricsBySongId`) con auto-scroll y toque para saltar; respaldo a letras simples / LRC.
-- Favoritos (estrella) en canciones y álbumes, scrobbling al servidor.
-- **Aleatorio real**: reordena la cola (la actual primero) y al desactivarlo vuelve al orden previo, incluidos
-  los cambios manuales. En aleatorio se puede seguir arrastrando. Desliza a la derecha = *reproducir siguiente*,
-  a la izquierda = quitar de la cola.
-- **Caché configurable** (256 MB–4 GB) y **precarga** de las próximas N canciones de la cola.
-- **Caché de carátulas** en disco configurable (64–512 MB, 128 MB por defecto) con el espacio usado y botón para vaciarla.
-- **Velocidad de reproducción** 0,5×–2,5× (podcasts), recordada entre sesiones. Año visible en canciones.
-- Búsqueda local instantánea e insensible a tildes ("cancion" encuentra "Canción").
-- **Credenciales cifradas** con una clave AES-256 del Android Keystore; la contraseña nunca se guarda.
-- Temas: oscuro/claro/sistema, acento de la carátula, Material You o color personalizado, y negro puro (OLED).
-- **Idioma**: español, inglés o el del sistema.
-- **Excluir canciones de los mix**: interruptor en el menú de cada canción; las excluidas no aparecen en los mix
-  ni en la continuación automática de la cola (se guarda en el dispositivo).
-- **Radios por internet** (Biblioteca → Radio): las emisoras de Navidrome y las tuyas. Muestra la canción que suena
-  (metadatos ICY), admite streams directos, listas .pls/.m3u y HLS, y no pasa por la caché. Los administradores
-  crean, editan y borran emisoras en el servidor (en cola si no hay red); el resto de usuarios las guarda en el dispositivo.
+## Features
 
-## Stack
+### Home and library
 
-Kotlin · Jetpack Compose (Material 3) · Media3 ExoPlayer + MediaSessionService · OkHttp ·
-kotlinx.serialization · Coil 3 · Room · WorkManager · DataStore · Navigation Compose. La UI es 100 % Compose.
+- **Home**: track mix, album mix, favourites mix, mix by decade (decade picker) and by genre; recently added
+  albums and songs, recently played, random artists, most played and "rediscover".
+- **Library**: albums (sorting and infinite scroll), artists (list or grid), all songs, favourites and genres,
+  with a fast scroller with an index bubble and pull-down-to-search on each tab.
+- **Library filter**: choose one or several Navidrome libraries (music folders) and everything is filtered.
+- **Playlists** imported from the server into the local database; create playlists and add songs. When adding,
+  it warns about duplicates (add anyway or only the new ones); with 6 or more playlists the picker shows a search
+  box and the 3 most recently modified.
+- **Search** for artists, albums and songs, local, instant and accent-insensitive ("cancion" finds "Canción").
+- **Multi-select**: long-press a song in any list to select several and play them next, add them to the queue or
+  to a playlist, download them or include/exclude them from mixes.
+- Favourites (star) on songs and albums, scrobbling to the server.
 
-## Compilar
+### Sync, offline and downloads
+
+- **Local database (Room) synced with the server**: at login, every 6 h and on demand. It is incremental: it only
+  downloads the whole library if Navidrome has scanned since last time (or once a week); otherwise it only updates
+  favourites and plays. All browsing and searching is served from the local database.
+- **Offline mode** (manual, or automatic with no network): only shows and plays what is downloaded. Favourites and
+  plays made offline are sent to the server when the network comes back.
+- **Downloads** of songs, albums and playlists (WorkManager, they survive closing the app). Playlists marked as
+  *Available offline* download new songs by themselves on every sync.
+- **Server down**: if Navidrome does not answer (or a song does not load within the configured time, 30 s by
+  default) a banner with a retry button appears; playback pauses and resumes by itself when the server is back.
+
+### Player
+
+- **Background playback** with Media3 (notification, lock screen, headphones/Bluetooth, audio focus), with the
+  option to **start playing when Bluetooth headphones or a speaker connect**.
+- Play/pause, next, previous, **shuffle** and **repeat** (all / one).
+- **Real shuffle**: reorders the queue (current song first) and turning it off restores the previous order,
+  including manual changes.
+- **Full player**: swipe the artwork to change song; title, artist and album (with year) are tappable links; if
+  there are several artists (OpenSubsonic `artists`) you pick one in a sheet. Mini player with marquee titles.
+- **Queue**: see what is coming, drag to reorder, swipe right = *play next*, swipe left = remove, skip, clear.
+- **Instant mix** (song menu, multi-select and the ✦ button in the player): builds a queue of similar songs by
+  artist, style, year (±3) and the server's similar songs, combinable in Settings.
+- **Keep the music going**: when the queue ends it adds similar songs (Last.fm via Navidrome + artist, genre and
+  decade), marked with ∞ in the queue. Songs can be **excluded from mixes**.
+- **Hold Play for 1.5 s** on albums, artists and playlists to add everything to the queue.
+- **Playback speed** 0.5×–2.5×, remembered between sessions.
+- **Sleep timer** with presets or custom minutes; it only counts down while playing and fades out at the end. It can
+  start by itself when a podcast plays at night and close the app when it ends.
+- **Configurable cache** (256 MB–4 GB) and **prefetch** of the next N songs; configurable artwork disk cache
+  (64–512 MB).
+
+### Lyrics
+
+- **Synced lyrics** (OpenSubsonic `getLyricsBySongId`) with auto-scroll and tap-to-seek; fallback to plain lyrics
+  (`getLyrics`) / LRC. The screen stays on while the lyrics are shown.
+
+### Podcasts
+
+- Independent of the server: subscriptions and episodes are stored on the device.
+- Tabs: overview, new, subscriptions, in progress and downloads.
+- **Online search** in the podcast directory (iTunes Search API), popular podcasts, or add a feed by its RSS address.
+- Mark as played / unplayed, played threshold, show notes, listening progress resumed where you left off.
+- Background refresh at a configurable interval, **automatic download** of new episodes, Wi-Fi only downloads and
+  deletion of played episodes.
+
+### Internet radio
+
+- Navidrome's stations and your own (Library → Radio). Shows the song playing (ICY metadata), supports direct
+  streams, .pls/.m3u playlists and HLS. Admins create, edit and delete stations on the server (queued if there is
+  no network); other users save them on the device.
+
+### YouTube
+
+- Search YouTube and play **only the audio**, even without your server (NewPipeExtractor).
+
+### Music quiz
+
+A team game with songs from your library, launched from the controller button on Home. It takes the whole screen.
+
+- **Game modes**: **turns** (each song goes to one team, with rebound and optional steals), **all at once**
+  (whoever calls it first) or **buzzers** (one on-screen button per team; a team that misses is out for that song).
+  Up to 4 teams with name, emoji and colour; **landscape** mode for a phone lying on the table between the teams.
+- **Round types**:
+  - **Snippet**: a few seconds of the song (intro, middle, ending or anywhere); the sooner you name it, the more points.
+    Seconds of music and answer time per difficulty (easy, normal, hard, expert) can be adjusted.
+  - **Slow motion**: the song starts very slow and speeds up; optional *tape* effect (the pitch drops too).
+  - **Year**: four options, the decade as a hint ("198X") or no help, with a keypad; points by closeness.
+  - **Lyrics**: verses with the title's words covered; each extra verse costs points.
+  - **Timeline**: each team builds its own timeline by placing songs in time, with listening and answer timers,
+    a bonus for naming the song and steals.
+  - **Cover**: an album cover in big blocks that gets sharper bit by bit.
+- **Answers** out loud (a judge awards the points), **typed** (tolerant of typos, accents and extras such as
+  "Remastered") or **by voice** (offline recogniser when the language is available).
+- **Presets** (Quick, Classic, Timeline, Expert) and **saved round templates**; the last setup is remembered.
+- **Song filters**: libraries, decades, genres, favourites only, MusicBrainz-tagged only, known songs first.
+- Confetti, podium, score pops and haptic feedback.
+
+### Customisation and security
+
+- Themes: dark/light/system, accent from the artwork, Material You, predefined palettes or custom colour, and pure
+  black (OLED).
+- **Language**: Spanish, English or the system's.
+- **Landscape and wide screens**: left navigation rail and split layouts.
+- **Encrypted credentials** with an AES-256 key from the Android Keystore; the password is never stored.
+
+## Requirements
+
+- Android 8.0 (API 26) or later (`minSdk 26`, `targetSdk`/`compileSdk 37`).
+- A Navidrome or Subsonic/OpenSubsonic server for the music library (podcasts, YouTube and local radio
+  stations work without one).
+- To build: JDK 17+ and Android SDK 37.
+
+## Building
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-Requiere JDK 17+ y Android SDK 37.
+If `JAVA_HOME` is not set, use the JBR bundled with Android Studio:
 
-## Licencia
+```bash
+JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:assembleDebug
+```
 
-GPL-3.0
+The debug build installs as `org.arcania.debug`, alongside the release build. Unit tests:
+
+```bash
+JAVA_HOME=/path/to/android-studio/jbr ./gradlew :app:testDebugUnitTest
+```
+
+## Project structure
+
+```
+app/src/main/java/org/arcania/
+├── ArcaniaApp.kt     Application and dependency container
+├── data/             Repositories, sync, downloads, settings, network/server monitors
+│   ├── api/          Subsonic / OpenSubsonic client and models
+│   ├── db/           Room database, entities, migrations and DAOs
+│   ├── podcast/      Directory, RSS feed parser, repository and background work
+│   └── youtube/      YouTube search and audio streams
+├── playback/         Media3 PlaybackService, player connection, shuffle, radio, sleep timer
+├── game/             Music quiz: setup, engine, scoring, answer matching, voice, effects
+└── ui/               Compose screens: home, library, detail, player, podcast, search,
+                      settings, login, components and theme
+```
+
+## Tech stack
+
+Kotlin · Jetpack Compose (Material 3) · Media3 ExoPlayer + MediaSessionService (HLS, OkHttp data source) ·
+OkHttp · kotlinx.serialization · Coroutines · Coil 3 · Room (KSP) · WorkManager · DataStore · Navigation Compose ·
+Palette · NewPipeExtractor · Reorderable. The UI is 100 % Compose.
+
+## License
+
+GPL-3.0 — see [LICENSE](LICENSE).

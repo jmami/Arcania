@@ -8,15 +8,26 @@ import kotlin.random.Random
 class ScoringTest {
 
     @Test fun snippetMultiplierDecaysToMinimum() {
-        assertEquals(1f, Scoring.snippetMultiplier(0, 20_000, 0), 0.001f)
-        assertEquals(Scoring.MIN_MULTIPLIER, Scoring.snippetMultiplier(20_000, 20_000, 0), 0.001f)
-        assertEquals(Scoring.MIN_MULTIPLIER, Scoring.snippetMultiplier(99_000, 20_000, 0), 0.001f)
-        assertEquals(0.65f, Scoring.snippetMultiplier(10_000, 20_000, 0), 0.001f)
+        // 10 s of music (8 paid) and 20 s to answer (worth 10): a budget of 18.
+        assertEquals(1f, Scoring.snippetMultiplier(0, 0, 10_000, 20_000, 0), 0.001f)
+        assertEquals(Scoring.MIN_MULTIPLIER, Scoring.snippetMultiplier(10_000, 20_000, 10_000, 20_000, 0), 0.001f)
+        assertEquals(Scoring.MIN_MULTIPLIER, Scoring.snippetMultiplier(10_000, 99_000, 10_000, 20_000, 0), 0.001f)
+    }
+
+    @Test fun firstSecondsOfMusicAreFree() {
+        assertEquals(1f, Scoring.snippetMultiplier(2_000, 0, 10_000, 20_000, 0), 0.001f)
+        assertEquals(1f, Scoring.snippetMultiplier(1_000, 0, 1_000, 10_000, 0), 0.001f)
+    }
+
+    @Test fun musicCostsTwiceThinking() {
+        val music = 1f - Scoring.snippetMultiplier(5_000, 0, 10_000, 20_000, 0)
+        val think = 1f - Scoring.snippetMultiplier(2_000, 3_000, 10_000, 20_000, 0)
+        assertEquals(music, think * 2, 0.001f)
     }
 
     @Test fun extensionsCostPoints() {
-        assertEquals(0.75f, Scoring.snippetMultiplier(0, 20_000, 1), 0.001f)
-        assertEquals(0.5625f, Scoring.snippetMultiplier(0, 20_000, 2), 0.001f)
+        assertEquals(0.75f, Scoring.snippetMultiplier(0, 0, 20_000, 20_000, 1), 0.001f)
+        assertEquals(0.5625f, Scoring.snippetMultiplier(0, 0, 30_000, 20_000, 2), 0.001f)
     }
 
     @Test fun snippetStartStaysInsideTheSong() {
