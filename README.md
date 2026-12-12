@@ -14,9 +14,6 @@ YouTube, and includes a party music quiz built on your own library.
   <img src="docs/screenshots/quiz-snippet.jpg" alt="Music quiz: snippet round" width="250">
 </p>
 <p align="center">
-  <img src="docs/screenshots/player-landscape.jpg" alt="Full player in landscape" width="760">
-</p>
-<p align="center">
   <img src="docs/screenshots/quiz-timeline.jpg" alt="Music quiz: timeline round" width="760">
 </p>
 
