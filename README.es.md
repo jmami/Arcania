@@ -6,6 +6,20 @@ Reproductor de música **open source** para Android que se conecta a tu servidor
 (o cualquier servidor compatible con Subsonic / OpenSubsonic). También reproduce podcasts, radios por internet y
 audio de YouTube, e incluye un juego musical por equipos con canciones de tu propia biblioteca.
 
+## Capturas
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="Inicio" width="250">
+  <img src="docs/screenshots/podcasts.jpg" alt="Podcasts" width="250">
+  <img src="docs/screenshots/quiz-snippet.jpg" alt="Juego musical: ronda de fragmento" width="250">
+</p>
+<p align="center">
+  <img src="docs/screenshots/player-landscape.jpg" alt="Reproductor completo en horizontal" width="760">
+</p>
+<p align="center">
+  <img src="docs/screenshots/quiz-timeline.jpg" alt="Juego musical: ronda de línea temporal" width="760">
+</p>
+
 ## Funciones
 
 ### Inicio y biblioteca
